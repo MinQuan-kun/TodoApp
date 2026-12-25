@@ -14,7 +14,7 @@ watch_dir = ["src", "templates"]
 [[d1_databases]]
 binding = "DB"
 database_name = "todoapp-db"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "eb157bd7-9dbf-4560-9e2e-d489a2766212"
 migrations_dir = "migrations"
 
 [vars]
