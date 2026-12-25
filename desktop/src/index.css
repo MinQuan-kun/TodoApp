@@ -3,7 +3,12 @@
 
 @layer base {
   body {
-    font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-family:
+      "Inter",
+      "Segoe UI",
+      system-ui,
+      -apple-system,
+      sans-serif;
   }
 }
 
@@ -19,4 +24,69 @@
 
 .dark .custom-scrollbar::-webkit-scrollbar-thumb {
   background: rgba(167, 139, 250, 0.3);
+}
+
+.maintenance-card {
+  position: fixed;
+  z-index: 100;
+  width: min(390px, 90vw);
+  padding: 20px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--stroke);
+  border-radius: 18px;
+  box-shadow: 0 12px 46px #091c3a33;
+  font-size: 14px;
+}
+aside.maintenance-card {
+  right: 20px;
+  bottom: 20px;
+}
+dialog.maintenance-card {
+  margin: auto;
+}
+.maintenance-card::backdrop {
+  background: #071b3577;
+}
+.maintenance-card strong {
+  display: block;
+  padding-right: 22px;
+}
+.maintenance-card p {
+  margin-top: 10px;
+  color: var(--sub);
+  line-height: 1.6;
+}
+.maintenance-card div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.maintenance-card button {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--wash);
+  font-weight: 600;
+}
+.maintenance-card .dismiss {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 8px;
+}
+.maintenance-card .install {
+  background: var(--sea);
+  color: var(--paper);
+}
+.maintenance-card .remove {
+  color: var(--red);
+  background: var(--pink);
+}
+.maintenance-card button:hover {
+  outline: 1px solid currentColor;
 }

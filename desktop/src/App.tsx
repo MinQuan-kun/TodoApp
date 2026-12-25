@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { AuthScreen } from "./components/AuthScreen";
 import { AccountModal } from "./components/AccountModal";
+import { MaintenanceControls } from "./components/Maintenance";
 import { api } from "./lib/tauri";
 import type { SessionInfo } from "./types/todo";
 import Workspace from "./productivity/Workspace";
@@ -106,6 +107,7 @@ export default function App() {
         key={session.user.id}
         user={session.user}
         store={store}
+        maintenance={<MaintenanceControls />}
         account={() => show(true)}
         logout={async () => {
           await api.logout();

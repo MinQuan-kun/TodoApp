@@ -89,12 +89,14 @@ export default function Workspace({
   user,
   initial,
   account,
+  maintenance,
   logout,
 }: {
   store: Store;
   user: AuthUser;
   initial?: WorkspaceSnapshot;
   account: () => void;
+  maintenance?: React.ReactNode;
   logout: () => void;
 }) {
   const [snap, set] = useState(initial || empty),
@@ -1087,6 +1089,7 @@ export default function Workspace({
               <Settings />
               Tài khoản và bảo mật
             </button>
+            {maintenance}
             <button
               className="danger"
               onClick={() => {

@@ -1,5 +1,7 @@
 mod commands;
 mod db;
+#[cfg(windows)]
+mod maintenance;
 mod models;
 mod sync;
 
@@ -28,7 +30,12 @@ fn show_main_window(app: &tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(maintenance::Updates::default());
+    builder
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
@@ -55,6 +62,15 @@ pub fn run() {
             let show_item = MenuItem::with_id(app, "show", "Mở TodoApp", true, None::<&str>)?;
             let sync_item = MenuItem::with_id(app, "sync", "Đồng bộ ngay", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Thoát hẳn", true, None::<&str>)?;
+            #[cfg(windows)]
+            let tray_menu = {
+                let check =
+                    MenuItem::with_id(app, "update", "Kiểm tra cập nhật", true, None::<&str>)?;
+                let remove =
+                    MenuItem::with_id(app, "uninstall", "Gỡ cài đặt TodoApp…", true, None::<&str>)?;
+                Menu::with_items(app, &[&show_item, &sync_item, &check, &remove, &quit_item])?
+            };
+            #[cfg(not(windows))]
             let tray_menu = Menu::with_items(app, &[&show_item, &sync_item, &quit_item])?;
 
             let tray_icon = app
@@ -82,7 +98,18 @@ pub fn run() {
                             }
                         });
                     }
+                    #[cfg(windows)]
+                    "update" | "uninstall" => {
+                        show_main_window(app);
+                        let _ = app.emit("maintenance", event.id.as_ref());
+                    }
                     "quit" => {
+                        #[cfg(windows)]
+                        if let Err(error) = maintenance::install(app, false) {
+                            show_main_window(app);
+                            let _ = app.emit("maintenance-error", error);
+                            return;
+                        }
                         app.exit(0);
                     }
                     _ => {}
@@ -150,6 +177,12 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(windows)]
+            maintenance::check_update,
+            #[cfg(windows)]
+            maintenance::install_update,
+            #[cfg(windows)]
+            maintenance::uninstall,
             commands::get_session,
             commands::set_server_url,
             commands::get_ai_settings,
