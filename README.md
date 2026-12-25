@@ -14,8 +14,6 @@
 
 - 🌐 **Bản Web Live:** https://todoapp-rust.minquan-kun.workers.dev
 
-> Phiên bản Node.js + Express + React + MongoDB + Redis trước đây được lưu nguyên vẹn tại branch [`legacy-node`](https://github.com/MinQuan-kun/TodoApp/tree/legacy-node) (tag `legacy-node-v1`).
-
 ---
 
 ## 🚀 Tính năng nổi bật
