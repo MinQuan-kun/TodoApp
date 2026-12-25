@@ -152,7 +152,7 @@ npm run deploy
        git tag desktop-v2.0.0
        git push origin desktop-v2.0.0
        ```
-       Workflow sẽ tự đóng gói bộ cài `.exe` (NSIS) & `.msi` và tạo **Draft GitHub Release**.
+       Workflow sẽ tự đóng gói bộ cài `.exe` (NSIS) & `.msi` và phát hành trên **GitHub Releases**.
 
 ---
 
