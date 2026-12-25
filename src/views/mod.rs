@@ -260,8 +260,8 @@ mod tests {
     #[test]
     fn landing_template_renders_without_bot_and_links_auth() {
         let html = LandingTemplate { show_bot: false }.render().unwrap();
-        assert!(html.contains("href=\"/login\""));
-        assert!(html.contains("href=\"/register\""));
+        assert_eq!(html.matches("href=\"/login\"").count(), 1);
+        assert_eq!(html.matches("href=\"/register\"").count(), 1);
         assert!(!html.contains("id=\"miku-widget\""));
     }
 }
