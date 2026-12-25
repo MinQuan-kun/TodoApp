@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "TodoApp",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "identifier": "com.minquankun.todoapp",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -39,7 +39,17 @@
   "bundle": {
     "active": true,
     "windows": {
-      "wix": { "upgradeCode": "e93090b4-1dda-5dd0-8c24-5d080b7b812e" }
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "headerImage": "icons/setup-header.bmp",
+        "sidebarImage": "icons/setup-sidebar.bmp"
+      },
+      "wix": {
+        "upgradeCode": "e93090b4-1dda-5dd0-8c24-5d080b7b812e",
+        "bannerPath": "icons/setup-banner.bmp",
+        "dialogImagePath": "icons/setup-dialog.bmp"
+      }
     },
     "targets": "all",
     "icon": [

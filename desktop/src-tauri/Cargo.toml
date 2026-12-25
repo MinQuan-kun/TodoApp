@@ -1,6 +1,6 @@
 [package]
 name = "todoapp-desktop"
-version = "3.1.0"
+version = "3.1.1"
 description = "TodoApp Desktop - Offline-first Rust + Tauri v2 AI Task Manager"
 authors = ["MinQuan-kun"]
 edition = "2021"
