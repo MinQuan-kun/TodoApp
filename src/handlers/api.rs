@@ -385,6 +385,7 @@ struct ApiCreateTaskReq {
 
 #[derive(Deserialize)]
 struct ApiUpdateTaskReq {
+    expected_version: Option<String>,
     title: Option<String>,
     status: Option<String>,
     priority: Option<String>,
@@ -547,6 +548,7 @@ pub async fn api_update_task(mut req: Request, ctx: RouteContext<()>) -> Result<
         &task_id,
         &user.id,
         &UpdateTaskInput {
+            expected_version: body.expected_version.as_deref(),
             new_title: body.title.as_deref(),
             new_status: body.status.as_deref(),
             new_priority: Priority::from_optional(body.priority.as_deref()),
@@ -701,6 +703,7 @@ pub async fn api_chat(mut req: Request, ctx: RouteContext<()>) -> Result<Respons
                 "reply_text": reply.reply_text,
                 "reply_html": format_miku_html(&reply.reply_text),
                 "tasks_mutated": reply.tasks_mutated,
+                "proposal": reply.proposal,
             }),
         ),
         Err(err) => {
@@ -719,5 +722,70 @@ pub async fn api_chat(mut req: Request, ctx: RouteContext<()>) -> Result<Respons
                 }),
             )
         }
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct SnapshotQuery {
+    start: Option<String>,
+    end: Option<String>,
+}
+pub async fn workspace(req: Request, ctx: RouteContext<()>) -> Result<Response> {
+    let Some(user) = authenticate_request(&req, &ctx.env) else {
+        return api_error(401, "Unauthorized");
+    };
+    let db = ctx.d1("DB")?;
+    let q: SnapshotQuery = req.query().unwrap_or_default();
+    let tasks = match (q.start, q.end) {
+        (None, None) => list_tasks_since(&db, &user.id, None).await?,
+        (Some(a), Some(b)) if a < b => {
+            crate::db::tasks::planner_tasks(&db, &user.id, &a, &b).await?
+        }
+        _ => return api_error(400, "Khoảng ngày không hợp lệ."),
+    };
+    let projects = list_projects(&db, &user.id).await?;
+    json_status(200, &json!({"tasks":tasks,"projects":projects}))
+}
+pub async fn restore(req: Request, ctx: RouteContext<()>) -> Result<Response> {
+    let Some(user) = authenticate_request(&req, &ctx.env) else {
+        return api_error(401, "Unauthorized");
+    };
+    let id = ctx.param("id").cloned().unwrap_or_default();
+    let db = ctx.d1("DB")?;
+    use worker::wasm_bindgen::JsValue;
+    let res = db
+        .prepare(
+            "UPDATE tasks SET deleted_at = NULL, updated_at = ?1
+        WHERE id = ?2 AND user_id = ?3 AND julianday(deleted_at) > julianday('now','-30 days')",
+        )
+        .bind(&[
+            JsValue::from_str(&format_iso_utc(Utc::now())),
+            JsValue::from_str(&id),
+            JsValue::from_str(&user.id),
+        ])?
+        .run()
+        .await?;
+    if res.meta()?.and_then(|m| m.changes) == Some(0) {
+        return api_error(404, "Việc đã hết hạn khôi phục.");
+    }
+    json_status(200, &json!({"ok":true}))
+}
+
+pub async fn api_confirm(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {
+    let Some(user) = authenticate_request(&req, &ctx.env) else {
+        return api_error(401, "Unauthorized");
+    };
+    let Ok(body) = req.json::<crate::ai::gemini::Approval>().await else {
+        return api_error(400, "Lựa chọn không hợp lệ.");
+    };
+    match crate::ai::gemini::confirm(&ctx.d1("DB")?, &user.id, body).await? {
+        Some(reply) => json_status(
+            200,
+            &json!({"reply_text":reply.reply_text,"tasks_mutated":reply.tasks_mutated}),
+        ),
+        None => api_error(
+            409,
+            "Đề xuất đã hết hạn hoặc đã xử lý. Hãy yêu cầu đề xuất mới.",
+        ),
     }
 }

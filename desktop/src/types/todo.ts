@@ -1,7 +1,8 @@
 export type Priority = "high" | "medium" | "low";
 export type TaskStatus = "active" | "complete";
 export type Recurrence = "none" | "daily" | "weekly" | "monthly";
-export type SmartView = "all" | "today" | "upcoming" | "overdue" | "high" | "completed";
+export type SmartView =
+  "all" | "today" | "upcoming" | "overdue" | "high" | "completed";
 export type SortMode = "newest" | "due" | "priority";
 
 export interface AuthUser {
@@ -78,7 +79,22 @@ export interface ChatMessage {
   text: string;
 }
 
+export type Proposal = {
+  id: string;
+  expires: number;
+  items: {
+    action: "create_task" | "update_task" | "delete_task";
+    args: Record<string, string | string[]>;
+    before:
+      | (Omit<Task, "tags" | "subtasks"> & {
+          tags_json: string;
+          subtasks_json: string;
+        })
+      | null;
+  }[];
+};
 export interface ChatResponse {
+  proposal?: Proposal | null;
   reply_text: string;
   tasks_mutated: boolean;
   snapshot: WorkspaceSnapshot;

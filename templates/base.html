@@ -7,6 +7,8 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
   <title>{% block title %}TodoApp - AI Task Manager{% endblock %}</title>
   <link rel="stylesheet" href="/css/app.css" />
+  <link rel="stylesheet" href="/productivity/web.css" />
+  <script>document.documentElement.classList.toggle('dark',localStorage.getItem('todoapp_dark')==='1')</script>
   <script src="/js/htmx.min.js" defer></script>
   <script src="/js/miku.js" defer></script>
 </head>

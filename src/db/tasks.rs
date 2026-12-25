@@ -27,6 +27,7 @@ pub struct NewTaskInput<'a> {
 
 #[derive(Debug, Clone, Default)]
 pub struct UpdateTaskInput<'a> {
+    pub expected_version: Option<&'a str>,
     pub new_title: Option<&'a str>,
     pub new_status: Option<&'a str>,
     pub new_priority: Option<Priority>,
@@ -95,7 +96,9 @@ pub async fn query_workspace_tasks(
         .unwrap_or(JsValue::NULL);
 
     let due_mode_js = match date_filter {
-        DateFilter::Overdue => JsValue::from_str("overdue"),
+        DateFilter::Today | DateFilter::Unscheduled | DateFilter::Overdue => {
+            JsValue::from_str(date_filter.as_str())
+        }
         DateFilter::Upcoming => JsValue::from_str("upcoming"),
         _ => JsValue::NULL,
     };
@@ -132,8 +135,10 @@ pub async fn query_workspace_tasks(
              FROM tasks
              WHERE user_id = ?1
                AND deleted_at IS NULL
-               AND (?2 IS NULL OR created_at >= ?2)
-               AND (?3 IS NULL
+               AND (?2 IS NULL OR ?3 = 'today' OR created_at >= ?2)
+           AND (?3 IS NULL
+                OR (?3 = 'today' AND status = 'active' AND due_at >= ?2 AND julianday(due_at) < julianday(?2) + 1)
+                OR (?3 = 'unscheduled' AND status = 'active' AND due_at IS NULL)
                     OR (?3 = 'overdue' AND status = 'active' AND due_at IS NOT NULL AND due_at < ?10)
                     OR (?3 = 'upcoming' AND status = 'active' AND due_at IS NOT NULL AND due_at >= ?10))
                AND (?4 IS NULL OR priority = ?4)
@@ -194,8 +199,10 @@ pub async fn query_workspace_tasks(
          FROM tasks
          WHERE user_id = ?1
            AND deleted_at IS NULL
-           AND (?2 IS NULL OR created_at >= ?2)
+           AND (?2 IS NULL OR ?3 = 'today' OR created_at >= ?2)
            AND (?3 IS NULL
+                OR (?3 = 'today' AND status = 'active' AND due_at >= ?2 AND julianday(due_at) < julianday(?2) + 1)
+                OR (?3 = 'unscheduled' AND status = 'active' AND due_at IS NULL)
                 OR (?3 = 'overdue' AND status = 'active' AND due_at IS NOT NULL AND due_at < ?10)
                 OR (?3 = 'upcoming' AND status = 'active' AND due_at IS NOT NULL AND due_at >= ?10))
            AND (?4 IS NULL OR priority = ?4)
@@ -268,7 +275,9 @@ pub async fn list_tasks_filtered_api(
         .map(JsValue::from_str)
         .unwrap_or(JsValue::NULL);
     let due_mode_js = match date_filter {
-        DateFilter::Overdue => JsValue::from_str("overdue"),
+        DateFilter::Today | DateFilter::Unscheduled | DateFilter::Overdue => {
+            JsValue::from_str(date_filter.as_str())
+        }
         DateFilter::Upcoming => JsValue::from_str("upcoming"),
         _ => JsValue::NULL,
     };
@@ -315,8 +324,10 @@ pub async fn list_tasks_filtered_api(
          FROM tasks
          WHERE user_id = ?1
            AND deleted_at IS NULL
-           AND (?2 IS NULL OR created_at >= ?2)
+           AND (?2 IS NULL OR ?3 = 'today' OR created_at >= ?2)
            AND (?3 IS NULL
+                OR (?3 = 'today' AND status = 'active' AND due_at >= ?2 AND julianday(due_at) < julianday(?2) + 1)
+                OR (?3 = 'unscheduled' AND status = 'active' AND due_at IS NULL)
                 OR (?3 = 'overdue' AND status = 'active' AND due_at IS NOT NULL AND due_at < ?9)
                 OR (?3 = 'upcoming' AND status = 'active' AND due_at IS NOT NULL AND due_at >= ?9))
            AND (?4 IS NULL OR priority = ?4)
@@ -499,7 +510,7 @@ pub async fn update_task(
         .prepare(
             "UPDATE tasks
              SET title = ?1, status = ?2, priority = ?3, due_at = ?4, project_id = ?5, tags_json = ?6, notes = ?7, subtasks_json = ?8, recurrence = ?9, completed_at = ?10, updated_at = ?11
-             WHERE id = ?12 AND user_id = ?13 AND deleted_at IS NULL",
+             WHERE id = ?12 AND user_id = ?13 AND deleted_at IS NULL AND (?14 IS NULL OR updated_at = ?14)",
         )
         .bind(&[
             JsValue::from_str(&title),
@@ -515,8 +526,11 @@ pub async fn update_task(
             JsValue::from_str(now_iso),
             JsValue::from_str(task_id),
             JsValue::from_str(user_id),
+            patch.expected_version.map(JsValue::from_str).unwrap_or(JsValue::NULL),
         ])?;
-    stmt.run().await?;
+    if stmt.run().await?.meta()?.and_then(|m| m.changes) == Some(0) {
+        return Ok(None);
+    }
 
     let updated = TaskRow {
         id: existing.id,
@@ -614,21 +628,35 @@ pub async fn delete_task(
     user_id: &str,
     now_iso: &str,
 ) -> Result<Option<TaskRow>> {
+    delete_checked(db, task_id, user_id, now_iso, None).await
+}
+pub async fn delete_checked(
+    db: &D1Database,
+    task_id: &str,
+    user_id: &str,
+    now_iso: &str,
+    expected: Option<&str>,
+) -> Result<Option<TaskRow>> {
     let Some(existing) = get_task_by_id(db, task_id, user_id).await? else {
         return Ok(None);
     };
-
+    if expected.is_some_and(|v| v != existing.updated_at) {
+        return Ok(None);
+    }
     let stmt = db
         .prepare(
             "UPDATE tasks SET deleted_at = ?1, updated_at = ?1
-             WHERE id = ?2 AND user_id = ?3 AND deleted_at IS NULL",
+             WHERE id = ?2 AND user_id = ?3 AND deleted_at IS NULL AND updated_at = ?4",
         )
         .bind(&[
             JsValue::from_str(now_iso),
             JsValue::from_str(task_id),
             JsValue::from_str(user_id),
+            JsValue::from_str(&existing.updated_at),
         ])?;
-    stmt.run().await?;
+    if stmt.run().await?.meta()?.and_then(|m| m.changes) == Some(0) {
+        return Ok(None);
+    }
 
     Ok(Some(TaskRow {
         deleted_at: Some(now_iso.to_string()),
@@ -688,9 +716,9 @@ pub async fn upsert_task_lww(db: &D1Database, incoming: &TaskRow, user_id: &str)
     let stmt = db
         .prepare(
             "INSERT INTO tasks (
-                id, user_id, title, status, priority, due_at, project_id, tags_json, notes, subtasks_json, recurrence, completed_at, created_at, updated_at, deleted_at
+                id, user_id, title, status, priority, due_at, project_id, tags_json, notes, subtasks_json, recurrence, completed_at, created_at, updated_at, deleted_at, received_at
              )
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
              ON CONFLICT(id) DO UPDATE SET
                 title = excluded.title,
                 status = excluded.status,
@@ -703,7 +731,8 @@ pub async fn upsert_task_lww(db: &D1Database, incoming: &TaskRow, user_id: &str)
                 recurrence = excluded.recurrence,
                 completed_at = excluded.completed_at,
                 updated_at = excluded.updated_at,
-                deleted_at = excluded.deleted_at
+                deleted_at = excluded.deleted_at,
+                received_at = excluded.received_at
              WHERE tasks.user_id = excluded.user_id AND excluded.updated_at > tasks.updated_at",
         )
         .bind(&[
@@ -738,7 +767,7 @@ pub async fn list_tasks_since(
                 .prepare(format!(
                     "SELECT {TASK_COLS}
                      FROM tasks
-                     WHERE user_id = ?1 AND updated_at > ?2
+                     WHERE user_id = ?1 AND (updated_at >= ?2 OR received_at >= ?2)
                      ORDER BY updated_at ASC"
                 ))
                 .bind(&[JsValue::from_str(user_id), JsValue::from_str(since)])?;
@@ -749,7 +778,7 @@ pub async fn list_tasks_since(
                 .prepare(format!(
                     "SELECT {TASK_COLS}
                      FROM tasks
-                     WHERE user_id = ?1 AND deleted_at IS NULL
+                     WHERE user_id = ?1 AND (deleted_at IS NULL OR julianday(deleted_at) > julianday('now', '-30 days'))
                      ORDER BY created_at DESC"
                 ))
                 .bind(&[JsValue::from_str(user_id)])?;
@@ -787,5 +816,25 @@ pub async fn list_tasks_for_ai(
             JsValue::from_f64(capped_limit),
         ])?;
 
+    stmt.all().await?.results::<TaskRow>()
+}
+
+pub async fn planner_tasks(
+    db: &D1Database,
+    user: &str,
+    start: &str,
+    end: &str,
+) -> Result<Vec<TaskRow>> {
+    let stmt = db
+        .prepare(format!(
+            "SELECT {TASK_COLS} FROM tasks
+        WHERE user_id = ?1 AND deleted_at IS NULL AND
+        (due_at IS NULL OR (due_at >= ?2 AND due_at < ?3)) ORDER BY due_at"
+        ))
+        .bind(&[
+            JsValue::from_str(user),
+            JsValue::from_str(start),
+            JsValue::from_str(end),
+        ])?;
     stmt.all().await?.results::<TaskRow>()
 }

@@ -3,15 +3,15 @@
 {% block title %}TodoApp - Quản lý công việc & Trợ lý AI Miku{% endblock %}
 
 {% block content %}
-<div class="min-h-screen w-full flex flex-col justify-between px-4 py-8 sm:py-12">
+<div class="mt-landing min-h-screen w-full flex flex-col justify-between px-4 py-8 sm:py-12">
   <div class="max-w-4xl w-full mx-auto space-y-6 animate-fade-in">
     <!-- Top bar -->
     <header class="bg-card/90 backdrop-blur rounded-xl border border-border/60 px-5 py-4 shadow-custom-sm flex flex-wrap items-center justify-between gap-3">
       <a href="/" class="flex items-center gap-3">
-        <img src="/favicon.svg?v=2" alt="TodoApp Logo" class="size-10 rounded-xl shadow-custom-sm" />
+        <img src="/img/miku-portrait.webp" alt="TodoApp Logo" class="size-10 rounded-xl shadow-custom-sm" />
         <div>
-          <span class="text-xl font-extrabold text-primary block leading-tight">TodoApp</span>
-          <span class="text-xs text-muted-foreground">AI Task Manager • Web & Desktop</span>
+          <span class="text-xl font-extrabold text-primary block leading-tight">Miku Todo</span>
+          <span class="text-xs text-muted-foreground">TodoApp 3.0 · Web & Windows</span>
         </div>
       </a>
       <a
@@ -26,15 +26,16 @@
 
     <!-- Hero -->
     <section class="bg-card text-card-foreground rounded-xl border border-border/60 p-6 sm:p-10 shadow-custom-lg space-y-6">
+      <img class="landing-art" src="/img/miku-portrait.webp" alt="Miku" />
       <div class="space-y-3 max-w-2xl">
         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent text-accent-foreground text-xs font-semibold">
-          Dự án mã nguồn mở Rust + Cloudflare Workers
+          Trợ lý cá nhân · Tiếng Việt
         </span>
         <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-foreground">
-          Quản lý công việc gọn nhẹ, đồng bộ Web & Desktop kèm trợ lý AI Miku
+          Lên kế hoạch ngày mới cùng Miku
         </h1>
         <p class="text-muted-foreground text-sm sm:text-base leading-relaxed">
-          TodoApp là ứng dụng quản lý công việc cá nhân được xây dựng bằng <strong>Rust</strong>, chạy trên <strong>Cloudflare Workers + D1</strong> và có bản <strong>Windows Desktop (Tauri v2)</strong> hoạt động offline.
+          Ghi nhanh việc cần làm, kéo thả vào lịch tuần và theo dõi tiến độ mỗi ngày. Khi mất mạng, bạn vẫn có thể làm việc trên Windows.
         </p>
       </div>
 
@@ -56,25 +57,25 @@
       <!-- Features -->
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
         <div class="rounded-lg border border-border/70 bg-slate-50/70 p-4 space-y-1">
-          <h2 class="font-bold text-sm text-foreground">Ưu tiên, Hạn & Dự án</h2>
+          <h2 class="font-bold text-sm text-foreground">Lịch tuần và ưu tiên</h2>
           <p class="text-xs text-muted-foreground leading-relaxed">
             Phân loại mức ưu tiên Cao / Trung bình / Thấp, đặt hạn hoàn thành, nhóm theo dự án và gắn tag.
           </p>
         </div>
         <div class="rounded-lg border border-border/70 bg-slate-50/70 p-4 space-y-1">
-          <h2 class="font-bold text-sm text-foreground">Tìm kiếm & Lọc thông minh</h2>
+          <h2 class="font-bold text-sm text-foreground">Tìm kiếm và bộ lọc</h2>
           <p class="text-xs text-muted-foreground leading-relaxed">
             Lọc nhanh việc Hôm nay, Sắp tới, Quá hạn hoặc tìm theo từ khoá và sắp xếp theo hạn/ưu tiên.
           </p>
         </div>
         <div class="rounded-lg border border-border/70 bg-slate-50/70 p-4 space-y-1">
-          <h2 class="font-bold text-sm text-foreground">Trợ lý Miku (Gemini AI)</h2>
+          <h2 class="font-bold text-sm text-foreground">Miku đề xuất, bạn quyết định</h2>
           <p class="text-xs text-muted-foreground leading-relaxed">
-            Thêm, cập nhật, đánh dấu hoàn thành hoặc xem danh sách công việc bằng tiếng Việt tự nhiên.
+            Nhờ Miku chia nhỏ việc hoặc dời lịch. Bạn có thể duyệt từng thay đổi trước khi lưu.
           </p>
         </div>
         <div class="rounded-lg border border-border/70 bg-slate-50/70 p-4 space-y-1">
-          <h2 class="font-bold text-sm text-foreground">Windows Desktop Offline Sync</h2>
+          <h2 class="font-bold text-sm text-foreground">Đồng bộ trên Windows</h2>
           <p class="text-xs text-muted-foreground leading-relaxed">
             Lưu SQLite cục bộ khi mất mạng, đồng bộ hai chiều với bản Web và thu gọn xuống khay hệ thống.
           </p>
@@ -82,7 +83,7 @@
       </div>
 
       <p class="text-xs text-muted-foreground border-t border-border/60 pt-4">
-        Lưu ý: Đây là ứng dụng demo cá nhân mã nguồn mở (không liên kết với bất kỳ ngân hàng hay dịch vụ bên thứ ba nào). Khi đăng ký trải nghiệm, bạn vui lòng dùng mật khẩu riêng cho TodoApp.
+        Đây là ứng dụng demo cá nhân mã nguồn mở (không liên kết với bất kỳ ngân hàng hay dịch vụ bên thứ ba nào). Khi đăng ký trải nghiệm, bạn vui lòng dùng mật khẩu riêng cho TodoApp.
       </p>
     </section>
   </div>

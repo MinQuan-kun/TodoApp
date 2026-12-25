@@ -1,6 +1,6 @@
 [package]
 name = "todoapp-rust"
-version = "2.0.0"
+version = "3.0.0"
 edition = "2021"
 description = "AI-Powered TodoApp built with Full-Stack Rust (Askama + HTMX) on Cloudflare Workers and D1"
 license = "ISC"

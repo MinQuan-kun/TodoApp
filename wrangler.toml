@@ -9,7 +9,7 @@ not_found_handling = "none"
 
 [build]
 command = "npm run build:css && worker-build --release"
-watch_dir = ["src", "templates"]
+watch_dir = ["src", "templates", "desktop/src/productivity", "build-web.mjs"]
 
 [[d1_databases]]
 binding = "DB"

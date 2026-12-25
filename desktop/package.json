@@ -1,7 +1,7 @@
 {
   "name": "todoapp-desktop",
   "private": true,
-  "version": "2.1.0",
+  "version": "3.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,6 +9,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@fontsource/be-vietnam-pro": "^6.0.0",
     "@tauri-apps/api": "^2.9.0",
     "lucide-react": "^0.548.0",
     "react": "^19.1.1",

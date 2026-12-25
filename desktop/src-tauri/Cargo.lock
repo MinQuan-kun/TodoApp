@@ -3753,7 +3753,7 @@ dependencies = [
 
 [[package]]
 name = "todoapp-desktop"
-version = "2.1.0"
+version = "3.0.0"
 dependencies = [
  "chrono",
  "reqwest 0.12.28",

@@ -11,6 +11,13 @@ use crate::models::{
 
 const TASK_COLS: &str = "id, user_id, title, status, priority, due_at, project_id, tags_json, notes, subtasks_json, recurrence, completed_at, created_at, updated_at, deleted_at";
 
+#[derive(serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum TaskChange {
+    Delete { id: String },
+    Save { task: Box<TaskDto> },
+}
+
 pub struct TaskCreate<'a> {
     pub title: &'a str,
     pub priority: &'a str,
@@ -824,6 +831,75 @@ impl LocalDb {
         Ok(updated)
     }
 
+    pub fn restore_task_local(&self, id: &str) -> Result<(), String> {
+        let user = self.get_user()?.ok_or("Chưa đăng nhập.")?;
+        let sql=format!("SELECT {TASK_COLS} FROM tasks WHERE user_id=?1 AND id=?2 AND julianday(deleted_at)>julianday('now','-30 days')");
+        let mut record = self
+            .conn
+            .query_row(&sql, params![user.id, id], row_to_task_record)
+            .map_err(|_| "Việc đã hết hạn khôi phục.")?;
+        record.deleted_at = None;
+        record.updated_at = now_iso_utc();
+        let tx = self
+            .conn
+            .unchecked_transaction()
+            .map_err(|e| e.to_string())?;
+        self.upsert_task_lww(&record)?;
+        self.queue_op(
+            "task",
+            id,
+            &serde_json::to_string(&record).map_err(|e| e.to_string())?,
+        )?;
+        tx.commit().map_err(|e| e.to_string())
+    }
+    pub fn change_tasks(
+        &self,
+        changes: Vec<TaskChange>,
+        tz_offset_minutes: i32,
+    ) -> Result<(), String> {
+        let tx = self
+            .conn
+            .unchecked_transaction()
+            .map_err(|e| e.to_string())?;
+        for change in changes {
+            match change {
+                TaskChange::Delete { id } => self.delete_task_local(&id)?,
+                TaskChange::Save { task } => {
+                    let current = tx
+                        .query_row(
+                            "SELECT updated_at FROM tasks WHERE id=?1 AND deleted_at IS NULL",
+                            params![task.id],
+                            |r| r.get::<_, String>(0),
+                        )
+                        .optional()
+                        .map_err(|e| e.to_string())?;
+                    if current.as_ref() != Some(&task.updated_at) {
+                        return Err(format!(
+                            "Công việc đã thay đổi. Hãy chọn lại {}.",
+                            task.title
+                        ));
+                    }
+                    self.update_task_local(
+                        &task.id,
+                        TaskUpdate {
+                            title: &task.title,
+                            status: &task.status,
+                            priority: &task.priority,
+                            due_at: task.due_at,
+                            project_id: task.project_id,
+                            tags: &task.tags,
+                            notes: &task.notes,
+                            subtasks: &task.subtasks,
+                            recurrence: &task.recurrence,
+                            tz_offset_minutes,
+                        },
+                    )?;
+                }
+            }
+        }
+        tx.commit().map_err(|e| e.to_string())
+    }
+
     pub fn delete_task_local(&self, id: &str) -> Result<(), String> {
         let user = self
             .get_user()?
@@ -1008,7 +1084,7 @@ impl LocalDb {
         let sql = format!(
             "SELECT {TASK_COLS}
              FROM tasks
-             WHERE user_id = ?1 AND deleted_at IS NULL
+             WHERE user_id = ?1 AND (deleted_at IS NULL OR julianday(deleted_at)>julianday('now','-30 days'))
              ORDER BY created_at DESC"
         );
         let mut t_stmt = self.conn.prepare(&sql).map_err(|e| e.to_string())?;
@@ -1114,6 +1190,21 @@ mod tests {
         let active = snap.tasks.iter().find(|t| t.status == "active").unwrap();
         assert_eq!(active.due_at.as_deref(), Some("2027-01-06T10:00:00.000Z"));
         assert!(!active.subtasks[0].done);
+        db.delete_task_local(&task.id).unwrap();
+        assert!(db
+            .get_snapshot()
+            .unwrap()
+            .tasks
+            .iter()
+            .any(|t| t.deleted_at.is_some()));
+        db.restore_task_local(&task.id).unwrap();
+        let pending = db.read_pending_batch().unwrap();
+        assert_eq!(pending.tasks.len(), 1);
+        assert!(pending.tasks[0].deleted_at.is_none());
+        db.conn
+            .execute("UPDATE tasks SET deleted_at='2000-01-01'", [])
+            .unwrap();
+        assert!(db.restore_task_local(&task.id).is_err());
     }
 
     #[test]

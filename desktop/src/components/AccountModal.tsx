@@ -54,15 +54,15 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-5">
+    <div role="dialog" aria-modal="true" aria-label="Tài khoản" className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="w-full max-w-md max-h-full overflow-auto rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-5">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <div className="size-9 rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-400 flex items-center justify-center">
               <ShieldCheck className="size-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">
+              <img src="/img/miku-portrait.webp" alt="Miku" width="44"/><h2 className="text-base font-bold text-slate-800 dark:text-slate-100">
                 Tài khoản &amp; Bảo mật
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">

@@ -1,18 +1,25 @@
 {
   "name": "todoapp-rust",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "description": "Full-stack Rust TodoApp with Miku AI on Cloudflare Workers + D1",
   "scripts": {
-    "build:css": "npx @tailwindcss/cli -i ./src/styles/app.css -o ./public/css/app.css --minify && node -e \"require('fs').copyFileSync('node_modules/htmx.org/dist/htmx.min.js', 'public/js/htmx.min.js')\"",
+    "test": "node --test tests/*.test.mjs",
+    "build:css": "npx @tailwindcss/cli -i ./src/styles/app.css -o ./public/css/app.css --minify && node -e \"require('fs').copyFileSync('node_modules/htmx.org/dist/htmx.min.js', 'public/js/htmx.min.js')\" && node build-web.mjs",
     "dev": "npm run build:css && npx wrangler dev",
     "deploy": "npx wrangler deploy",
     "db:migrate:local": "npx wrangler d1 migrations apply todoapp-db --local",
     "db:migrate:remote": "npx wrangler d1 migrations apply todoapp-db --remote"
   },
   "devDependencies": {
+    "@fontsource/be-vietnam-pro": "^6.0.0",
     "@tailwindcss/cli": "^4.3.5",
+    "esbuild": "^0.28.2",
     "htmx.org": "^2.0.11",
+    "lucide-react": "^0.548.0",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
     "wrangler": "^4.100.0"
   }

@@ -272,6 +272,22 @@ pub fn toggle_subtask(
 }
 
 #[tauri::command]
+pub fn change_tasks(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    changes: Vec<crate::db::TaskChange>,
+    tz_offset_minutes: i32,
+) -> Result<(), String> {
+    state
+        .db
+        .lock()
+        .map_err(|_| "DB lock error")?
+        .change_tasks(changes, tz_offset_minutes)?;
+    spawn_background_sync(&state, &app);
+    Ok(())
+}
+
+#[tauri::command]
 pub fn delete_task(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -301,4 +317,27 @@ pub async fn chat_with_miku(
         tz_offset_minutes,
     )
     .await
+}
+#[tauri::command]
+pub fn restore_task(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<WorkspaceSnapshot, String> {
+    let snap = {
+        let guard = state.db.lock().map_err(|_| "DB lock error".to_string())?;
+        guard.restore_task_local(&id)?;
+        guard.get_snapshot()?
+    };
+    spawn_background_sync(&state, &app);
+    Ok(snap)
+}
+
+#[tauri::command]
+pub async fn confirm_miku(
+    state: State<'_, AppState>,
+    id: String,
+    selected: Vec<usize>,
+) -> Result<ChatResponse, String> {
+    sync::confirm_remote(&state.db, &state.client, id, selected).await
 }

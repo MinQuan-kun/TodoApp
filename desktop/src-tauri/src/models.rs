@@ -145,5 +145,6 @@ pub struct ChatMessage {
 pub struct ChatResponse {
     pub reply_text: String,
     pub tasks_mutated: bool,
+    pub proposal: Option<serde_json::Value>,
     pub snapshot: WorkspaceSnapshot,
 }

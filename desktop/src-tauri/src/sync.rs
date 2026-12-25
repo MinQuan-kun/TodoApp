@@ -44,6 +44,7 @@ struct SyncResponse {
 struct ApiChatReply {
     reply_text: String,
     tasks_mutated: bool,
+    proposal: Option<serde_json::Value>,
 }
 
 async fn extract_api_error(resp: reqwest::Response) -> String {
@@ -215,7 +216,10 @@ pub async fn sync_with_server(
     db: &Arc<Mutex<LocalDb>>,
     client: &Client,
 ) -> Result<WorkspaceSnapshot, String> {
-    let (server_url, token, last_sync_at, batch) = {
+    // Timer, manual and post-edit syncs share the same SQLite queue.
+    static SYNC_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _sync = SYNC_LOCK.lock().await;
+    let (server_url, token, mut last_sync_at, batch) = {
         let guard = db.lock().map_err(|_| "DB lock error".to_string())?;
         let token = guard
             .get_token()?
@@ -226,47 +230,63 @@ pub async fn sync_with_server(
         (server_url, token, last_sync_at, batch)
     };
 
-    let req_body = SyncRequest {
-        last_sync_at,
-        projects: batch.projects,
-        tasks: batch.tasks,
-    };
+    // Upload projects first. Each task can require three D1 statements.
+    // Retry unacknowledged chunks with their original LWW timestamps on failure.
+    let mut projects = batch.projects.into_iter();
+    let mut tasks = batch.tasks.into_iter();
+    loop {
+        let project_chunk: Vec<_> = projects.by_ref().take(15).collect();
+        let task_chunk = tasks.by_ref().take(15 - project_chunk.len()).collect();
+        let req_body = SyncRequest {
+            last_sync_at,
+            projects: project_chunk,
+            tasks: task_chunk,
+        };
 
-    let resp = match client
-        .post(format!("{server_url}/api/sync"))
-        .bearer_auth(&token)
-        .json(&req_body)
-        .send()
-        .await
-    {
-        Ok(r) => r,
-        Err(err) => {
-            let err_msg = format!("Offline: không thể kết nối server ({err})");
+        let resp = match client
+            .post(format!("{server_url}/api/sync"))
+            .bearer_auth(&token)
+            .json(&req_body)
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(err) => {
+                let err_msg = format!("Offline: không thể kết nối server ({err})");
+                let guard = db.lock().map_err(|_| "DB lock error".to_string())?;
+                let _ = guard.set_sync_meta(false, None, Some(&err_msg));
+                return guard.get_snapshot();
+            }
+        };
+
+        if !resp.status().is_success() {
+            let err_msg = extract_api_error(resp).await;
             let guard = db.lock().map_err(|_| "DB lock error".to_string())?;
             let _ = guard.set_sync_meta(false, None, Some(&err_msg));
             return guard.get_snapshot();
         }
-    };
 
-    if !resp.status().is_success() {
-        let err_msg = extract_api_error(resp).await;
+        let payload: SyncResponse = resp.json().await.map_err(|e| e.to_string())?;
+
         let guard = db.lock().map_err(|_| "DB lock error".to_string())?;
-        let _ = guard.set_sync_meta(false, None, Some(&err_msg));
-        return guard.get_snapshot();
+        if guard.get_token()?.as_deref() != Some(token.as_str())
+            || guard.get_server_url()? != server_url
+        {
+            return Err("Phiên đồng bộ đã thay đổi.".into());
+        }
+        for project in &payload.projects {
+            guard.upsert_project_lww(project)?;
+        }
+        for task in &payload.tasks {
+            guard.upsert_task_lww(task)?;
+        }
+        if projects.len() == 0 && tasks.len() == 0 {
+            guard.ack_pending_until(batch.max_seq)?;
+            guard.set_sync_meta(true, Some(&payload.server_time), None)?;
+            return guard.get_snapshot();
+        }
+        last_sync_at = Some(payload.server_time);
     }
-
-    let payload: SyncResponse = resp.json().await.map_err(|e| e.to_string())?;
-
-    let guard = db.lock().map_err(|_| "DB lock error".to_string())?;
-    for project in &payload.projects {
-        guard.upsert_project_lww(project)?;
-    }
-    for task in &payload.tasks {
-        guard.upsert_task_lww(task)?;
-    }
-    guard.ack_pending_until(batch.max_seq)?;
-    guard.set_sync_meta(true, Some(&payload.server_time), None)?;
-    guard.get_snapshot()
 }
 
 pub async fn chat_with_miku_remote(
@@ -276,6 +296,7 @@ pub async fn chat_with_miku_remote(
     history: &[ChatMessage],
     tz_offset_minutes: i32,
 ) -> Result<ChatResponse, String> {
+    require_synced(db, client).await?;
     let (server_url, token, custom_key) = {
         let guard = db.lock().map_err(|_| "DB lock error".to_string())?;
         let token = guard
@@ -287,7 +308,7 @@ pub async fn chat_with_miku_remote(
     };
 
     let mut req = client
-        .post(format!("{server_url}/api/chat"))
+        .post(format!("{server_url}/api/chat/preview"))
         .bearer_auth(&token)
         .json(&serde_json::json!({
             "message": message,
@@ -318,6 +339,171 @@ pub async fn chat_with_miku_remote(
     Ok(ChatResponse {
         reply_text: api_reply.reply_text,
         tasks_mutated: api_reply.tasks_mutated,
+        proposal: api_reply.proposal,
         snapshot,
     })
+}
+
+async fn require_synced(db: &Arc<Mutex<LocalDb>>, client: &Client) -> Result<(), String> {
+    let snap = sync_with_server(db, client).await?;
+    if !snap.sync_status.is_online || snap.sync_status.pending_count > 0 {
+        return Err("Chưa thể đồng bộ. Vui lòng kiểm tra mạng rồi thử lại.".into());
+    }
+    Ok(())
+}
+pub async fn confirm_remote(
+    db: &Arc<Mutex<LocalDb>>,
+    client: &Client,
+    id: String,
+    selected: Vec<usize>,
+) -> Result<ChatResponse, String> {
+    require_synced(db, client).await?;
+    let (url, token) = {
+        let guard = db.lock().map_err(|_| "DB lock error")?;
+        (
+            guard.get_server_url()?,
+            guard.get_token()?.ok_or("Chưa đăng nhập.")?,
+        )
+    };
+    let resp = client
+        .post(format!("{url}/api/chat/confirm"))
+        .bearer_auth(token)
+        .json(&serde_json::json!({"id":id,"selected":selected}))
+        .send()
+        .await
+        .map_err(|_| "Không kết nối được Miku.")?;
+    if !resp.status().is_success() {
+        return Err(extract_api_error(resp).await);
+    }
+    let reply: ApiChatReply = resp.json().await.map_err(|e| e.to_string())?;
+    Ok(ChatResponse {
+        reply_text: reply.reply_text,
+        proposal: None,
+        tasks_mutated: reply.tasks_mutated,
+        snapshot: sync_with_server(db, client).await?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::{TaskCreate, TaskUpdate};
+
+    #[test]
+    #[ignore = "Requires a local Wrangler server on port 8799 with D1 migrations applied"]
+    fn offline_edits_reach_second_device() {
+        tauri::async_runtime::block_on(async {
+            let url = "http://127.0.0.1:8799";
+            let client = Client::new();
+            let email = format!("qa-{}@example.test", uuid::Uuid::new_v4());
+            let password = uuid::Uuid::new_v4().to_string();
+            let device = || Arc::new(Mutex::new(LocalDb::open_in_memory().unwrap()));
+            let db = device();
+            register_remote(&db, &client, &email[..15], &email, &password, url)
+                .await
+                .unwrap();
+            let id = {
+                let local = db.lock().unwrap();
+                local.set_server_url("http://127.0.0.1:1").unwrap();
+                local
+                    .create_task_local(TaskCreate {
+                        title: "Báo cáo",
+                        priority: "high",
+                        due_at: None,
+                        project_id: None,
+                        tags: &[],
+                        notes: "",
+                        subtasks: &[],
+                        recurrence: "none",
+                    })
+                    .unwrap()
+                    .id
+            };
+            let offline = sync_with_server(&db, &client).await.unwrap();
+            assert!(!offline.sync_status.is_online);
+            assert_eq!(offline.sync_status.pending_count, 1);
+            let due = "2027-01-03T10:00:00.000Z";
+            {
+                let local = db.lock().unwrap();
+                local
+                    .update_task_local(
+                        &id,
+                        TaskUpdate {
+                            title: "Báo cáo tháng",
+                            priority: "high",
+                            status: "active",
+                            due_at: Some(due.into()),
+                            project_id: None,
+                            tags: &[],
+                            notes: "Ghi chú",
+                            subtasks: &[],
+                            recurrence: "none",
+                            tz_offset_minutes: -420,
+                        },
+                    )
+                    .unwrap();
+                local.set_server_url(url).unwrap();
+            }
+            // Second device pulls after the edit but before the offline device uploads.
+            let other = device();
+            login_remote(&other, &client, &email, &password, url)
+                .await
+                .unwrap();
+            assert!(other
+                .lock()
+                .unwrap()
+                .get_snapshot()
+                .unwrap()
+                .tasks
+                .is_empty());
+            require_synced(&db, &client).await.unwrap();
+            let snap = sync_with_server(&other, &client).await.unwrap();
+            assert_eq!(snap.tasks.len(), 1);
+            assert_eq!(snap.tasks[0].due_at.as_deref(), Some(due));
+            assert_eq!(snap.tasks[0].title, "Báo cáo tháng");
+            assert_eq!(snap.tasks[0].notes, "Ghi chú");
+            db.lock().unwrap().delete_task_local(&id).unwrap();
+            require_synced(&db, &client).await.unwrap();
+            let trash = sync_with_server(&other, &client).await.unwrap();
+            assert!(trash.tasks[0].deleted_at.is_some());
+            other.lock().unwrap().restore_task_local(&id).unwrap();
+            require_synced(&other, &client).await.unwrap();
+            let restored = sync_with_server(&db, &client).await.unwrap();
+            assert!(restored.tasks[0].deleted_at.is_none());
+            {
+                let local = db.lock().unwrap();
+                for _ in 0..32 {
+                    local
+                        .create_task_local(TaskCreate {
+                            title: "Ôn bài",
+                            priority: "medium",
+                            due_at: None,
+                            project_id: None,
+                            tags: &[],
+                            notes: "",
+                            subtasks: &[],
+                            recurrence: "none",
+                        })
+                        .unwrap();
+                }
+                let changes = local
+                    .get_snapshot()
+                    .unwrap()
+                    .tasks
+                    .into_iter()
+                    .map(|mut task| {
+                        task.due_at = Some(due.into());
+                        crate::db::TaskChange::Save {
+                            task: Box::new(task),
+                        }
+                    })
+                    .collect();
+                local.change_tasks(changes, -420).unwrap();
+            }
+            require_synced(&db, &client).await.unwrap();
+            let bulk = sync_with_server(&other, &client).await.unwrap();
+            assert_eq!(bulk.tasks.len(), 33);
+            assert!(bulk.tasks.iter().all(|t| t.due_at.as_deref() == Some(due)));
+        });
+    }
 }

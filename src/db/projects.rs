@@ -198,13 +198,14 @@ pub async fn upsert_project_lww(
 
     let stmt = db
         .prepare(
-            "INSERT INTO projects (id, user_id, name, color, created_at, updated_at, deleted_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+            "INSERT INTO projects (id, user_id, name, color, created_at, updated_at, deleted_at, received_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
              ON CONFLICT(id) DO UPDATE SET
                name = excluded.name,
                color = excluded.color,
                updated_at = excluded.updated_at,
-               deleted_at = excluded.deleted_at
+               deleted_at = excluded.deleted_at,
+                received_at = excluded.received_at
              WHERE projects.user_id = excluded.user_id AND excluded.updated_at > projects.updated_at",
         )
         .bind(&[
@@ -231,7 +232,7 @@ pub async fn list_projects_since(
                 .prepare(
                     "SELECT id, user_id, name, color, created_at, updated_at, deleted_at
                      FROM projects
-                     WHERE user_id = ?1 AND updated_at > ?2
+                     WHERE user_id = ?1 AND (updated_at >= ?2 OR received_at >= ?2)
                      ORDER BY updated_at ASC",
                 )
                 .bind(&[JsValue::from_str(user_id), JsValue::from_str(since)])?;

@@ -169,7 +169,10 @@ pub fn run() {
             commands::update_task,
             commands::toggle_subtask,
             commands::delete_task,
+            commands::change_tasks,
             commands::chat_with_miku,
+            commands::confirm_miku,
+            commands::restore_task,
         ])
         .run(tauri::generate_context!())
         .expect("error while running TodoApp Desktop");

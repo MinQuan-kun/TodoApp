@@ -355,6 +355,7 @@
   const mikuSubmitBtn = mikuForm.querySelector('button[type="submit"]');
   mikuForm.addEventListener("htmx:configRequest", function (evt) {
     const msg = (mikuInput.value || "").trim();
+    if (!navigator.onLine) { evt.preventDefault(); showToast("Miku đang ngoại tuyến. Bản nháp được giữ lại.", "info"); return; }
     if (!msg) {
       evt.preventDefault();
       return;
@@ -378,6 +379,55 @@
     if (mikuSubmitBtn) mikuSubmitBtn.disabled = true;
   });
 
+  // Account drawer and the basic HTMX workspace also require explicit approval.
+  function renderApproval(node) {
+    const proposal = JSON.parse(node.dataset.proposal);
+    delete node.dataset.proposal;
+    const names = { create_task: "Thêm", update_task: "Sửa", delete_task: "Xóa" };
+    const fields = { title: "Tên", priority: "Ưu tiên", status: "Trạng thái", due_at: "Hạn", notes: "Ghi chú", subtasks: "Checklist", tags: "Nhãn", recurrence: "Lặp", project_name: "Danh mục" };
+    const boxes = proposal.items.map(({action, args, before}) => {
+      const label = document.createElement("label");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = action !== "delete_task";
+      label.className = "block my-2";
+      label.append(box, " " + names[action] + " · " + (before?.title || args.title));
+      for (const [k, value] of Object.entries(args)) {
+        if (!Object.hasOwn(fields,k) || (k === "title" && !before)) continue;
+        const display = k === "due_at" && value ? new Date(value).toLocaleString("vi-VN") : String(value || "Bỏ");
+        label.append(document.createElement("br"), fields[k] + " · " + display);
+      }
+      node.append(label);
+      return box;
+    });
+    const cancel = document.createElement("button"), apply = document.createElement("button");
+    cancel.textContent = "Hủy";
+    apply.textContent = "Áp dụng";
+    cancel.className = apply.className = "p-2 font-bold text-teal-700";
+    node.append(cancel, apply);
+    async function submit(selected) {
+      cancel.disabled = apply.disabled = true;
+      try {
+        const response = await fetch("/api/chat/confirm", {
+          method: "POST", headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({id:proposal.id, selected})
+        });
+        const result = await response.json();
+        if (!response.ok && response.status !== 409) throw Error(result.error);
+        node.textContent = result.reply_text || result.error;
+        if (result.tasks_mutated) document.body.dispatchEvent(new CustomEvent("tasksChanged"));
+      } catch {
+        cancel.disabled = apply.disabled = false;
+        showToast("Không thể xác nhận. Hãy kiểm tra kết nối.","error");
+      }
+    }
+    cancel.onclick = () => submit([]);
+    apply.onclick = () => {
+      const selected = boxes.flatMap((box,i)=>box.checked ? [i] : []);
+      if (selected.length) submit(selected);
+    };
+  }
+
   // After HTMX swaps Miku response into #miku-messages, save both turns to sessionStorage
   messagesEl.addEventListener("htmx:afterSwap", function () {
     const pendingMsg = mikuForm.dataset.pendingUserMsg || "";
@@ -393,14 +443,17 @@
       }
     }
     saveHistory();
+    messagesEl.querySelectorAll("[data-proposal]").forEach(renderApproval);
     scrollToBottom();
   });
 
-  mikuForm.addEventListener("htmx:afterRequest", function () {
+  mikuForm.addEventListener("htmx:afterRequest", function (evt) {
+    if (evt.detail.failed && !mikuInput.value) mikuInput.value = mikuForm.dataset.pendingUserMsg || "";
     if (mikuSubmitBtn) mikuSubmitBtn.disabled = false;
   });
 
   mikuForm.addEventListener("htmx:responseError", function () {
+    if (!mikuInput.value) mikuInput.value = mikuForm.dataset.pendingUserMsg || "";
     delete mikuForm.dataset.pendingUserMsg;
     messagesEl.appendChild(
       renderTurnNode("model", "Miku không kết nối được với máy chủ rồi... 😿")

@@ -72,14 +72,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   if (pendingReg && pendingReg.recovery_code) {
     return (
       <div
-        className="h-screen w-screen flex items-center justify-center p-6"
+        className="min-h-screen w-screen flex items-center mt-login justify-center p-6"
         style={{
           background:
             "linear-gradient(125deg, #d5c5ff 0%, #a7f3d0 50%, #f1f5f9 100%)",
         }}
       >
         <div className="w-full max-w-md rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-2xl border border-white/60 dark:border-slate-800 p-8 space-y-5 text-center">
-          <img src="/favicon.svg" alt="TodoApp" className="size-12 mx-auto rounded-xl shadow" />
+          <img src="/img/miku-portrait.webp" alt="TodoApp" className="auth-art" />
           <h1 className="text-xl font-extrabold text-slate-800 dark:text-slate-100">
             Lưu Mã Khôi Phục Tài Khoản
           </h1>
@@ -113,7 +113,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
   return (
     <div
-      className="h-screen w-screen flex items-center justify-center p-6"
+      className="min-h-screen w-screen flex items-center mt-login justify-center p-6"
       style={{
         background:
           "linear-gradient(125deg, #d5c5ff 0%, #a7f3d0 50%, #f1f5f9 100%)",
@@ -122,13 +122,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       <div className="w-full max-w-md rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-2xl border border-white/60 dark:border-slate-800 p-8 space-y-5">
         <div className="text-center space-y-2">
           <img
-            src="/favicon.svg"
+            src="/img/miku-portrait.webp"
             alt="TodoApp Logo"
-            className="size-14 mx-auto rounded-2xl shadow-md"
+            className="auth-art"
           />
           <h1 className="text-2xl font-extrabold text-slate-800 dark:text-slate-100">
             {mode === "login"
-              ? "TodoApp Desktop"
+              ? "Miku Todo"
               : mode === "register"
               ? "Tạo tài khoản mới"
               : "Đặt lại mật khẩu"}

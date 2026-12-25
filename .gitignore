@@ -11,3 +11,5 @@ public/css/app.css
 public/js/htmx.min.js
 .vscode/
 *.log
+
+public/productivity/

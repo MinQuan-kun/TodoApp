@@ -7,11 +7,12 @@ use worker::{
 
 use crate::db::models::{
     format_iso_utc, format_local_display, normalize_notes, normalize_tags_list,
-    parse_due_at_to_utc, parse_subtasks_input, Priority, Recurrence,
+    parse_due_at_to_utc, parse_subtasks_input, Priority, Recurrence, SubtaskItem,
 };
 use crate::db::projects::{create_project, find_project_by_name};
 use crate::db::tasks::{
-    create_task, delete_task, list_tasks_for_ai, update_task, NewTaskInput, UpdateTaskInput,
+    create_task, delete_checked, get_task_by_id, list_tasks_for_ai, update_task, NewTaskInput,
+    UpdateTaskInput,
 };
 
 #[derive(Debug, Clone)]
@@ -73,6 +74,7 @@ pub struct MikuChatContext<'a> {
 pub struct MikuReply {
     pub reply_text: String,
     pub tasks_mutated: bool,
+    pub proposal: Option<Value>,
 }
 
 pub async fn run_miku_chat(
@@ -139,7 +141,7 @@ pub async fn run_miku_chat(
          QUY TẮC BẮT BUỘC (TRẢ LỜI NGẮN GỌN, TIẾT KIỆM TOKEN):\n\
          1. Luôn trả lời ngắn gọn, súc tích bằng tiếng Việt (tối đa 2–4 câu ngắn hoặc list ngắn), dùng emoji vừa phải 📝✅🎵.\n\
          2. Khi nhắc tên công việc, bọc bằng **...** để người dùng dễ nhìn.\n\
-         3. Quản lý công việc: dùng các tool `list_tasks`, `create_task`, `update_task`, `delete_task` khi người dùng yêu cầu xem/thêm/sửa/xoá/hoàn thành hoặc đặt ưu tiên, hạn chót, danh mục, nhãn. Nếu chưa chắc `task_id`, gọi `list_tasks` trước. Chỉ xác nhận sau khi tool trả `ok: true`.\n\
+         3. Quản lý công việc: dùng các tool `list_tasks`, `create_task`, `update_task`, `delete_task` khi người dùng yêu cầu xem/thêm/sửa/xoá/hoàn thành hoặc đặt ưu tiên, hạn chót, danh mục, nhãn. Nếu chưa chắc `task_id`, gọi `list_tasks` trước. Khi tổng kết ngày, lọc theo completed_at. Hôm nay dùng due_at theo giờ địa phương. Khi lên kế hoạch tuần (thứ hai đến chủ nhật), ưu tiên việc quá hạn, ưu tiên cao và phân bổ đều. Khi chia việc, giữ các bước cũ, thêm các bước cụ thể. Khi dời hạn, giữ giờ cũ hoặc 17:00. Dùng list_tasks với scope phù hợp trước khi lập kế hoạch. Gửi tất cả đề xuất trong cùng lượt gọi, gộp thay đổi của từng việc. Người dùng phải duyệt trước khi ghi.\n\
          4. KHÔNG HỖ TRỢ LẬP TRÌNH / CODE: Từ chối mọi yêu cầu viết code, sửa lỗi/debug code, giải thích thuật toán hay kiến thức lập trình. Trả lời 1–2 câu dễ thương (ví dụ gợi ý tạo task tự tìm hiểu nếu muốn).\n\
          5. TOÁN HỌC GIỚI HẠN: Chỉ giải các phép tính hoặc bài toán cơ bản ngắn gọn (1–3 bước). Với toán nâng cao/phức tạp (tích phân, ma trận, chứng minh dài...), KHÔNG giải chi tiết — chỉ tóm tắt hướng ngắn hoặc gợi ý 1–2 nguồn học như Khan Academy, WolframAlpha, VietJack.\n\
          6. NGOÀI PHẠM VI: Không viết văn/luận dài, không dịch đoạn văn dài hay tán gẫu dài dòng.\n\n\
@@ -189,6 +191,7 @@ pub async fn run_miku_chat(
                             "type": "STRING",
                             "enum": ["all", "active", "complete"]
                         },
+                        "scope":{"type":"STRING","enum":["all","today","week","overdue","review","high"]},
                         "limit": {
                             "type": "INTEGER"
                         }
@@ -257,6 +260,7 @@ pub async fn run_miku_chat(
                         "notes": { "type": "STRING" },
                         "subtasks": {
                             "type": "ARRAY",
+                            "description": "Các bước MỚI cần bổ sung khi chia nhỏ công việc. Hệ thống giữ các bước đã có.",
                             "items": { "type": "STRING" }
                         },
                         "recurrence": {
@@ -281,7 +285,7 @@ pub async fn run_miku_chat(
         ]
     }]);
 
-    let mut tasks_mutated = false;
+    let tasks_mutated = false;
 
     for _step in 0..5 {
         let body = json!({
@@ -292,7 +296,7 @@ pub async fn run_miku_chat(
             "tools": tools,
             "generationConfig": {
                 "temperature": 0.5,
-                "maxOutputTokens": 260
+                "maxOutputTokens": 2048
             }
         });
 
@@ -360,6 +364,7 @@ pub async fn run_miku_chat(
             return Ok(MikuReply {
                 reply_text,
                 tasks_mutated,
+                proposal: None,
             });
         }
 
@@ -367,12 +372,40 @@ pub async fn run_miku_chat(
         contents.push(candidate_content);
 
         let mut response_parts: Vec<Value> = Vec::new();
-        for (fn_name, args) in function_calls {
-            let (fn_result, did_mutate) =
-                execute_tool(db, user_id, tz_offset_minutes, &fn_name, &args).await;
-            if did_mutate {
-                tasks_mutated = true;
+        let mut items = Vec::new();
+        for (fn_name, mut args) in function_calls {
+            if matches!(
+                fn_name.as_str(),
+                "create_task" | "update_task" | "delete_task"
+            ) {
+                let before = if fn_name == "create_task" {
+                    None
+                } else {
+                    let id = args["task_id"].as_str().unwrap_or_default();
+                    let Some(task) = get_task_by_id(db, id, user_id).await? else {
+                        return Ok(info("Công việc không còn tồn tại. Hãy thử lại."));
+                    };
+                    Some(task)
+                };
+                if let Some(date) = args["due_at"].as_str().filter(|s| !s.is_empty()) {
+                    if let Some(utc) = parse_due_at_to_utc(Some(date), tz_offset_minutes) {
+                        args["due_at"] = Value::String(utc);
+                    } else {
+                        return Ok(info(
+                            "Hạn đề xuất không hợp lệ. Hãy cho Miku biết ngày giờ cụ thể.",
+                        ));
+                    }
+                }
+                if let Some(task) = before.as_ref() {
+                    if let Some(steps) = args.get_mut("subtasks") {
+                        *steps = extend_checklist(&task.parsed_subtasks(), steps);
+                    }
+                }
+                items.push(json!({"action":fn_name,"args":args,"before":before}));
+                continue;
             }
+            let (fn_result, _) =
+                execute_tool(db, user_id, tz_offset_minutes, "list_tasks", &args, None).await;
             response_parts.push(json!({
                 "functionResponse": {
                     "name": fn_name,
@@ -381,6 +414,9 @@ pub async fn run_miku_chat(
             }));
         }
 
+        if !items.is_empty() {
+            return stage(db, user_id, tz_offset_minutes, items).await;
+        }
         contents.push(json!({
             "role": "user",
             "parts": response_parts
@@ -388,9 +424,35 @@ pub async fn run_miku_chat(
     }
 
     Ok(MikuReply {
-        reply_text: "Miku đã xử lý xong các thao tác cho bạn rồi nha! 🎵✅".to_string(),
+        reply_text: "Bạn thử mô tả cụ thể hơn nhé. Chưa có thay đổi nào được lưu.".into(),
+        proposal: None,
         tasks_mutated,
     })
+}
+
+// Stage exactly what the user will see, including previously checked steps.
+fn extend_checklist(existing: &[SubtaskItem], proposed: &Value) -> Value {
+    let mut steps = existing
+        .iter()
+        .map(|s| format!("[{}] {}", if s.done { "x" } else { " " }, s.title))
+        .collect::<Vec<_>>();
+    let mut titles = existing
+        .iter()
+        .map(|s| s.title.to_lowercase())
+        .collect::<std::collections::HashSet<_>>();
+    for item in proposed
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        for step in parse_subtasks_input(item).0 {
+            if steps.len() < 20 && titles.insert(step.title.to_lowercase()) {
+                steps.push(format!("[ ] {}", step.title));
+            }
+        }
+    }
+    json!(steps)
 }
 
 async fn resolve_or_create_project_id(
@@ -419,6 +481,7 @@ async fn execute_tool(
     tz_offset_minutes: i32,
     name: &str,
     args: &Value,
+    expected_version: Option<&str>,
 ) -> (Value, bool) {
     let now_iso = format_iso_utc(Utc::now());
 
@@ -431,6 +494,63 @@ async fn execute_tool(
                 Some("complete") => Some("complete"),
                 _ => None,
             };
+            let scope = args["scope"].as_str().unwrap_or("all");
+            if scope != "all" {
+                let now = Utc::now();
+                let start = |filter| {
+                    crate::db::models::date_filter_start_iso(filter, now, tz_offset_minutes)
+                        .unwrap_or_default()
+                };
+                use crate::db::models::DateFilter;
+                let today = start(DateFilter::Today);
+                let week = start(DateFilter::Week);
+                let week_end = crate::db::models::date_filter_start_iso(
+                    DateFilter::Week,
+                    now + chrono::Duration::days(7),
+                    tz_offset_minutes,
+                )
+                .unwrap();
+                let tomorrow = crate::db::models::date_filter_start_iso(
+                    DateFilter::Today,
+                    now + chrono::Duration::days(1),
+                    tz_offset_minutes,
+                )
+                .unwrap();
+                let current = format_iso_utc(now);
+                let Ok(tasks) = crate::db::tasks::list_tasks_since(db, user_id, None).await else {
+                    return (json!({"ok":false}), false);
+                };
+                let selected: Vec<_> = tasks
+                    .into_iter()
+                    .filter(|t| {
+                        if t.deleted_at.is_some() {
+                            return false;
+                        }
+                        if scope == "review" {
+                            return t
+                                .completed_at
+                                .as_ref()
+                                .is_some_and(|c| c >= &today && c < &tomorrow);
+                        }
+                        if t.status != "active" {
+                            return false;
+                        }
+                        if scope == "high" {
+                            return t.priority == "high";
+                        }
+                        t.due_at.as_ref().is_some_and(|d| match scope {
+                            "today" => d >= &today && d < &tomorrow,
+                            "week" => d >= &week && d < &week_end,
+                            "overdue" => d < &current,
+                            _ => false,
+                        })
+                    })
+                    .collect();
+                return (
+                    json!({"ok":true,"total":selected.len(),"tasks":selected.iter().take(50).collect::<Vec<_>>()}),
+                    false,
+                );
+            }
             match list_tasks_for_ai(db, user_id, status_opt, limit).await {
                 Ok(tasks) => (json!({ "ok": true, "tasks": tasks }), false),
                 Err(e) => (json!({ "ok": false, "error": e.to_string() }), false),
@@ -552,6 +672,7 @@ async fn execute_tool(
                 task_id,
                 user_id,
                 &UpdateTaskInput {
+                    expected_version,
                     new_title,
                     new_status,
                     new_priority,
@@ -579,7 +700,7 @@ async fn execute_tool(
             if task_id.is_empty() {
                 return (json!({ "ok": false, "error": "Invalid task_id" }), false);
             }
-            match delete_task(db, task_id, user_id, &now_iso).await {
+            match delete_checked(db, task_id, user_id, &now_iso, expected_version).await {
                 Ok(Some(task)) => (json!({ "ok": true, "deleted_title": task.title }), true),
                 Ok(None) => (json!({ "ok": false, "error": "Task not found" }), false),
                 Err(e) => (json!({ "ok": false, "error": e.to_string() }), false),
@@ -638,9 +759,124 @@ pub fn html_escape(input: &str) -> String {
     escaped
 }
 
+fn info(text: &str) -> MikuReply {
+    MikuReply {
+        reply_text: text.into(),
+        tasks_mutated: false,
+        proposal: None,
+    }
+}
+
+async fn stage(db: &D1Database, user: &str, offset: i32, items: Vec<Value>) -> Result<MikuReply> {
+    let id = crate::auth::crypto::random_uuid();
+    let now = Utc::now().timestamp();
+    let expires = now + 900;
+    let payload = json!({"items":items,"offset":offset});
+    db.prepare("DELETE FROM miku_proposals WHERE expires<=?1")
+        .bind(&[JsValue::from_f64(now as f64)])?
+        .run()
+        .await?;
+    db.prepare("INSERT INTO miku_proposals(id,user_id,expires,payload) VALUES(?1,?2,?3,?4)")
+        .bind(&[
+            JsValue::from_str(&id),
+            JsValue::from_str(user),
+            JsValue::from_f64(expires as f64),
+            JsValue::from_str(&payload.to_string()),
+        ])?
+        .run()
+        .await?;
+    Ok(MikuReply {
+        proposal: Some(json!({"id":id,"expires":expires,"items":items})),
+        ..info("Bạn kiểm tra và chọn thay đổi muốn áp dụng nhé. Đề xuất có hiệu lực trong 15 phút.")
+    })
+}
+
+#[derive(Deserialize)]
+struct StoredProposal {
+    payload: String,
+}
+#[derive(Deserialize)]
+pub struct Approval {
+    pub id: String,
+    pub selected: Vec<usize>,
+}
+
+pub async fn confirm(db: &D1Database, user: &str, approval: Approval) -> Result<Option<MikuReply>> {
+    // Atomically consume the proposal, including cancellation (an empty selection).
+    let claim = db.prepare("DELETE FROM miku_proposals WHERE id = ?1 AND user_id = ?2 AND expires > ?3 RETURNING payload")
+    .bind(&[
+        JsValue::from_str(&approval.id),
+        JsValue::from_str(user),
+        JsValue::from_f64(Utc::now().timestamp() as f64),
+    ])?;
+    let Some(row) = claim.first::<StoredProposal>(None).await? else {
+        return Ok(None);
+    };
+    if approval.selected.is_empty() {
+        return Ok(Some(info("Đã hủy đề xuất.")));
+    }
+    let data: Value =
+        serde_json::from_str(&row.payload).map_err(|e| worker::Error::RustError(e.to_string()))?;
+    let offset = data["offset"].as_i64().unwrap_or_default() as i32;
+    let mut done = 0;
+    let mut skipped = Vec::new();
+    for (i, item) in data["items"].as_array().into_iter().flatten().enumerate() {
+        if !approval.selected.contains(&i) {
+            continue;
+        }
+        let args = &item["args"];
+        let expected = item["before"]["updated_at"].as_str();
+        let name = item["action"].as_str().unwrap_or_default();
+        let label = item["before"]["title"]
+            .as_str()
+            .or(args["title"].as_str())
+            .unwrap_or("Việc mới");
+        if name != "create_task" {
+            let current =
+                get_task_by_id(db, args["task_id"].as_str().unwrap_or_default(), user).await?;
+            if current.as_ref().map(|t| t.updated_at.as_str()) != expected || expected.is_none() {
+                skipped.push(label);
+                continue;
+            }
+        }
+        let (_, changed) = execute_tool(db, user, offset, name, args, expected).await;
+        if changed {
+            done += 1
+        } else {
+            skipped.push(label)
+        }
+    }
+    let mut reply = info(&format!("Đã áp dụng {done} thay đổi."));
+    reply.tasks_mutated = done > 0;
+    if !skipped.is_empty() {
+        reply.reply_text.push_str(&format!(
+            " Bỏ qua {} vì dữ liệu đã đổi hoặc không thể lưu. Hãy yêu cầu đề xuất mới.",
+            skipped.join(", ")
+        ))
+    }
+    Ok(Some(reply))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn breakdown_preserves_progress_and_deduplicates_steps() {
+        let (old, _) = parse_subtasks_input("[x] Đọc đề\nViết dàn ý");
+        let next = extend_checklist(&old, &json!(["Đọc đề", "[x] Soạn bài", " Soạn bài "]));
+        assert_eq!(
+            next,
+            json!(["[x] Đọc đề", "[ ] Viết dàn ý", "[ ] Soạn bài"])
+        );
+        let (saved, _) = parse_subtasks_input(
+            &serde_json::from_value::<Vec<String>>(next)
+                .unwrap()
+                .join("\n"),
+        );
+        assert!(saved[0].done);
+        assert!(!saved[1].done && !saved[2].done);
+    }
 
     #[test]
     fn escapes_xss_and_renders_bold() {

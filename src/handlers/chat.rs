@@ -77,7 +77,13 @@ pub async fn post_chat(mut req: Request, ctx: RouteContext<()>) -> Result<Respon
 
     match run_miku_chat(&db, &chat_ctx, message, &history).await {
         Ok(miku_reply) => {
-            let reply_html = format_miku_html(&miku_reply.reply_text);
+            let mut reply_html = format_miku_html(&miku_reply.reply_text);
+            if let Some(proposal) = miku_reply.proposal {
+                reply_html.push_str(&format!(
+                    r#"<div data-proposal="{}"></div>"#,
+                    crate::ai::gemini::html_escape(&proposal.to_string())
+                ));
+            }
             let mut resp = html_response(&ChatMessageTemplate { reply_html }, 200)?;
             if miku_reply.tasks_mutated {
                 resp.headers_mut().set(

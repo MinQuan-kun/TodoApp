@@ -48,6 +48,9 @@ jobs:
       - name: Build CSS and copy HTMX asset
         run: npm run build:css
 
+      - name: Test shared workspace logic
+        run: npm test
+
       - name: Check Rust formatting
         run: cargo fmt --check
 

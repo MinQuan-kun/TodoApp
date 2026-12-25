@@ -1,4 +1,4 @@
-# 📝 TodoApp - Full-Stack Rust & Desktop AI Task Manager
+# TodoApp 3.0 — Miku Productivity
 
 ![Rust](https://img.shields.io/badge/Rust-Cloudflare_Workers-orange?logo=rust&logoColor=white)
 ![Tauri](https://img.shields.io/badge/Tauri_v2-Windows_Desktop-24c8db?logo=tauri&logoColor=white)
@@ -10,13 +10,22 @@
 ![Gemini AI](https://img.shields.io/badge/Google_Gemini-Function_Calling-8e75b2?logo=google&logoColor=white)
 ![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-CI%2FCD-2088ff?logo=github-actions&logoColor=white)
 
-Ứng dụng quản lý công việc cá nhân đa nền tảng (**Web SSR trên Edge + Windows Desktop Tauri v2**) tích hợp trợ lý ảo **Miku (Gemini AI)**. Web chạy hoàn toàn bằng **Full-stack Rust** (**Askama SSR + HTMX**) trên **Cloudflare Workers + D1** (0ms cold-start), đồng bộ hai chiều với **Desktop App Offline-First** dùng **SQLite cục bộ**.
+Ứng dụng quản lý công việc cá nhân tiếng Việt cho Web và Windows. Rust, Askama và HTMX phục vụ giao diện cơ bản trên Cloudflare Workers. Không gian làm việc tương tác dùng chung React 19, TypeScript, Lucide và Be Vietnam Pro với Tauri v2. Windows hỗ trợ chỉnh sửa ngoại tuyến qua SQLite và đồng bộ hai chiều với D1.
 
 - 🌐 **Bản Web Live:** https://todoapp-rust.minquan-kun.workers.dev
 
 ---
 
 ## 🚀 Tính năng nổi bật
+
+### Miku Productivity 3.0
+
+- Nhấn **N** để thêm việc, **Enter** để lưu, **Ctrl+K** để tìm và **Esc** để đóng bảng. Trên điện thoại, dùng nút **+** ở thanh dưới cùng.
+- **Hôm nay** đếm việc chưa xong có hạn trong ngày địa phương. Thanh tiến độ tính cả việc đã xong có hạn hôm nay. Bộ lọc ngày tạo độc lập với hạn. **Quá hạn** tính từ thời điểm quá giờ hẹn.
+- **Lịch tuần** chạy từ thứ Hai tới Chủ nhật. Kéo thả hoặc dùng ô chọn ngày để giữ giờ hẹn. Việc chưa đặt hạn dùng 17 giờ khi đưa vào lịch. Chỉ những kỳ lặp đã lưu mới xuất hiện.
+- Chọn nhiều việc để hoàn thành, đổi hạn hoặc đưa vào thùng rác. Thời hạn khôi phục là 30 ngày. Bản ghi xóa mềm được giữ để đồng bộ với các thiết bị ngoại tuyến.
+- **Miku** có thể tổng kết ngày, đề xuất lịch tuần, dời hạn và chia nhỏ việc. Mỗi đề xuất được lưu theo tài khoản trên D1 trong 15 phút, chỉ được xử lý một lần. Người dùng chọn từng mục trước khi áp dụng. Các mục đã thay đổi được bỏ qua. Windows đồng bộ trước khi hỏi và trước, sau khi xác nhận.
+- **Pomodoro** lưu trạng thái 25 phút tập trung và 5 phút nghỉ theo tài khoản trên thiết bị. Bắt đầu từng phiên bằng nút trong đồng hồ. Thống kê tuần, tháng, chuỗi ngày và thành tích tính từ thời điểm hoàn thành của các việc còn lưu. Màu nền, chế độ sáng/tối, mật độ và hiệu ứng được lưu trên thiết bị.
 
 ### 1. Quản lý công việc nâng cao (Web + Desktop dùng chung D1)
 - **Ghi chú chi tiết & Checklist con (`notes`, `subtasks`):** Thêm ghi chú mô tả và các bước checklist con đánh dấu trực tiếp ngay trên từng công việc.
@@ -53,7 +62,7 @@
 | **Desktop App** | Tauri v2 (`src-tauri`) + React 19 + TypeScript + Lucide | Native Windows app, System Tray, IPC commands, 3-pane UI |
 | **Local Offline DB** | SQLite (`rusqlite` `0.32` bundled) | Lưu trữ offline & hàng đợi `pending_ops` |
 | **Cloud Database** | Cloudflare D1 (SQLite Edge) | Lưu trữ `users`, `projects`, `tasks` với migration SQL |
-| **Styling** | Tailwind CSS v4 (`@tailwindcss/cli` & `@tailwindcss/vite`) | Giao diện pastel (Web) & 3-pane Dark/Light UI (Desktop) |
+| **Styling** | Tailwind CSS v4 (`@tailwindcss/cli` & `@tailwindcss/vite`) | Giao diện Miku sáng/tối dùng chung trên Web và Windows |
 | **AI Assistant** | Google Gemini REST API (`gemini-3.5-flash-lite`) | Trợ lý Miku hỗ trợ Function Calling CRUD task |
 | **CI/CD** | GitHub Actions (`ci-cd.yml`, `desktop-release.yml`) | Kiểm thử Web/Worker, auto deploy Cloudflare, đóng gói `.exe`/`.msi` |
 
@@ -94,6 +103,7 @@
 4. **Kiểm tra chất lượng code (CI Local):**
    ```bash
    npm run build:css
+   npm test
    cargo fmt --check
    cargo clippy --all-targets -- -D warnings
    cargo test
@@ -132,9 +142,25 @@
 
 ---
 
+### C. Kiểm thử tích hợp đồng bộ ngoại tuyến
+
+Từ thư mục gốc, chạy Worker cục bộ với D1 thử nghiệm đã áp dụng tất cả migration. Bài kiểm thử tạo tài khoản ngẫu nhiên và dùng hai cơ sở dữ liệu SQLite trong bộ nhớ. Dùng riêng thư mục dữ liệu thử nghiệm để tránh lẫn dữ liệu phát triển.
+
+```bash
+npx wrangler d1 migrations apply todoapp-db --local --persist-to .wrangler/v3-test
+npx wrangler dev --local --port 8799 --persist-to .wrangler/v3-test
+# Trong terminal thứ hai
+cargo test --manifest-path desktop/src-tauri/Cargo.toml offline_edits_reach_second_device -- --ignored
+```
+
+---
+
 ## ☁️ Hướng dẫn Deploy & Đóng gói bộ cài Windows
 
 ### 1. Deploy Web + D1 lên Cloudflare Workers
+
+Chạy migration trước khi phát hành Worker 3.0. Migration 0004 tạo bảng đề xuất AI, 0005 lưu thời điểm D1 nhận thay đổi ngoại tuyến riêng với thời điểm sửa. Cập nhật Worker trước khi dùng tính năng Miku của Windows 3.0.
+
 ```bash
 npx wrangler login
 npm run db:migrate:remote
@@ -151,8 +177,8 @@ npm run deploy
     1. Vào **GitHub Repo → Actions → Desktop CI & Windows Release → Run workflow** để build và tải file cài từ **Artifacts** (`todoapp-desktop-windows`).
     2. Hoặc tạo tag phát hành:
        ```bash
-       git tag desktop-v2.0.0
-       git push origin desktop-v2.0.0
+       git tag desktop-v3.0.0
+       git push origin desktop-v3.0.0
        ```
        Workflow sẽ tự đóng gói bộ cài `.exe` (NSIS) & `.msi` và phát hành trên **GitHub Releases**.
 
@@ -168,7 +194,8 @@ TodoApp/
 ├── desktop/                           # Ứng dụng Windows Desktop (Tauri v2 + React)
 │   ├── public/                        # Logo & hình ảnh Miku đóng gói offline
 │   ├── src/
-│   │   ├── components/                # AuthScreen, Sidebar, TaskWorkspace, TaskItem, RightPanel
+│   │   ├── components/                # AuthScreen, AccountModal
+│   │   ├── productivity/              # Workspace, Planner, Assistant, Editor, Insights, web.tsx
 │   │   ├── lib/tauri.ts               # Wrapper gọi Tauri IPC commands
 │   │   ├── types/todo.ts
 │   │   ├── App.tsx
@@ -187,7 +214,10 @@ TodoApp/
 ├── migrations/
 │   ├── 0001_init.sql                           # Schema users & tasks ban đầu
 │   ├── 0002_productivity_upgrade.sql           # Bảng projects + priority, due_at, tags_json, deleted_at
-│   └── 0003_notes_subtasks_recurrence_auth.sql # Notes, subtasks_json, recurrence, recovery_hash
+│   ├── 0003_notes_subtasks_recurrence_auth.sql # Notes, subtasks_json, recurrence, recovery_hash
+│   ├── 0004_miku_proposals.sql                 # Đề xuất và chỉ mục lịch tuần
+│   └── 0005_sync_receipts.sql                  # Thời điểm nhận dữ liệu ngoại tuyến
+├── build-web.mjs                      # Gói giao diện Web và font cục bộ
 ├── public/                            # Static Assets phục vụ qua Cloudflare CDN
 ├── src/                               # Backend Cloudflare Worker (Rust)
 │   ├── ai/gemini.rs                   # Gemini Function Calling (CRUD task kèm priority/project/tag)

@@ -3,6 +3,13 @@
 {% block title %}TodoApp - Quản lý công việc{% endblock %}
 
 {% block content %}
+<script>
+  document.documentElement.classList.add('loading-workspace');
+  setTimeout(() => document.documentElement.classList.remove('loading-workspace'), 5000);
+</script>
+<div id="productivity"><div class="workspace-start" role="status"><img class="auth-art" src="/img/miku-portrait.webp" alt="" />Đang mở Miku Todo…</div></div>
+<script type="module" src="/productivity/web.js"></script>
+<div id="basic-workspace">
 <div class="container pt-8 pb-24 mx-auto px-4">
   <div class="w-full max-w-4xl p-4 sm:p-6 mx-auto space-y-6">
     <!-- Header -->
@@ -142,5 +149,6 @@
     <!-- Interactive Workspace Partial -->
     {% include "partials/task_workspace.html" %}
   </div>
+</div>
 </div>
 {% endblock %}

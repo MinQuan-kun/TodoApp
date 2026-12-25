@@ -219,6 +219,8 @@ impl TaskFilter {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DateFilter {
     Today,
+    CreatedToday,
+    Unscheduled,
     Week,
     Month,
     Overdue,
@@ -233,6 +235,8 @@ impl DateFilter {
             "month" => Self::Month,
             "overdue" => Self::Overdue,
             "upcoming" => Self::Upcoming,
+            "created_today" => Self::CreatedToday,
+            "unscheduled" => Self::Unscheduled,
             "all" => Self::All,
             _ => Self::Today,
         }
@@ -241,6 +245,8 @@ impl DateFilter {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Today => "today",
+            Self::CreatedToday => "created_today",
+            Self::Unscheduled => "unscheduled",
             Self::Week => "week",
             Self::Month => "month",
             Self::Overdue => "overdue",
@@ -252,6 +258,8 @@ impl DateFilter {
     pub fn label(self) -> &'static str {
         match self {
             Self::Today => "Hôm nay",
+            Self::CreatedToday => "Tạo hôm nay",
+            Self::Unscheduled => "Chưa đặt hạn",
             Self::Week => "Tuần này",
             Self::Month => "Tháng này",
             Self::Overdue => "Quá hạn",
@@ -483,8 +491,10 @@ pub fn date_filter_start_iso(
     tz_offset_minutes: i32,
 ) -> Option<String> {
     match filter {
-        DateFilter::All | DateFilter::Overdue | DateFilter::Upcoming => return None,
-        DateFilter::Today | DateFilter::Week | DateFilter::Month => {}
+        DateFilter::Unscheduled | DateFilter::All | DateFilter::Overdue | DateFilter::Upcoming => {
+            return None
+        }
+        DateFilter::Today | DateFilter::CreatedToday | DateFilter::Week | DateFilter::Month => {}
     }
 
     let clamped_offset = tz_offset_minutes.clamp(-840, 840) as i64;
@@ -494,13 +504,15 @@ pub fn date_filter_start_iso(
     let local_date = local_dt.date();
 
     let start_local_date = match filter {
-        DateFilter::Today => local_date,
+        DateFilter::Today | DateFilter::CreatedToday => local_date,
         DateFilter::Week => {
             let days_from_monday = local_date.weekday().num_days_from_monday() as i64;
             local_date - Duration::days(days_from_monday)
         }
         DateFilter::Month => local_date.with_day(1).unwrap_or(local_date),
-        DateFilter::All | DateFilter::Overdue | DateFilter::Upcoming => return None,
+        DateFilter::Unscheduled | DateFilter::All | DateFilter::Overdue | DateFilter::Upcoming => {
+            return None
+        }
     };
 
     let start_local_dt = start_local_date.and_time(NaiveTime::MIN);
