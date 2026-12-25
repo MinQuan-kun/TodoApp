@@ -55,12 +55,9 @@ body > div.fixed.pointer-events-none.inset-0,
 }
 .auth-art {
   width: 96px;
-  height: 92px;
-  object-fit: cover;
-  object-position: top;
+  height: 96px;
   margin: 0 auto 10px;
-  border-radius: 46% 46% 40% 40%;
-  background: var(--tint);
+  border-radius: 50%;
 }
 .mt-auth {
   border-radius: 24px;

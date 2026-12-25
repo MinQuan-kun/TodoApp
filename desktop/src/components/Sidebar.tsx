@@ -102,7 +102,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* App Header */}
       <div className="p-4 flex items-center justify-between border-b border-slate-200/70 dark:border-slate-800">
         <div className="flex items-center gap-2.5 min-w-0">
-          <img src="/favicon.svg" alt="TodoApp" className="size-8 rounded-lg shadow-sm shrink-0" />
+          <img src="/img/miku-icon.png" alt="TodoApp" className="size-8 rounded-full shadow-sm shrink-0" />
           <div className="min-w-0">
             <h1 className="font-bold text-sm text-slate-800 dark:text-slate-100 truncate">
               TodoApp Desktop

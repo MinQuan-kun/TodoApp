@@ -108,6 +108,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: TodoApp Desktop ${{ github.ref_name }}
+          body_path: ${{ hashFiles(format('.github/releases/{0}.md', github.ref_name)) && format('.github/releases/{0}.md', github.ref_name) || '' }}
           draft: false
           generate_release_notes: true
           files: |

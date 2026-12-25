@@ -79,7 +79,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         }}
       >
         <div className="w-full max-w-md rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-2xl border border-white/60 dark:border-slate-800 p-8 space-y-5 text-center">
-          <img src="/img/miku-portrait.webp" alt="TodoApp" className="auth-art" />
+          <img src="/img/miku-icon.png" alt="TodoApp" className="auth-art" />
           <h1 className="text-xl font-extrabold text-slate-800 dark:text-slate-100">
             Lưu Mã Khôi Phục Tài Khoản
           </h1>
@@ -122,7 +122,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       <div className="w-full max-w-md rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-2xl border border-white/60 dark:border-slate-800 p-8 space-y-5">
         <div className="text-center space-y-2">
           <img
-            src="/img/miku-portrait.webp"
+            src="/img/miku-icon.png"
             alt="TodoApp Logo"
             className="auth-art"
           />

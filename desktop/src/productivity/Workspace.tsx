@@ -552,7 +552,7 @@ export default function Workspace({
       )}
       <aside className="side">
         <div className="brand">
-          <img src="/img/miku-portrait.webp" alt="" />
+          <img src="/img/miku-icon.png" alt="" />
           <strong>
             Miku<span>Todo</span>
           </strong>

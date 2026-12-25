@@ -13,6 +13,7 @@
 Ứng dụng quản lý công việc cá nhân tiếng Việt cho Web và Windows. Rust, Askama và HTMX phục vụ giao diện cơ bản trên Cloudflare Workers. Không gian làm việc tương tác dùng chung React 19, TypeScript, Lucide và Be Vietnam Pro với Tauri v2. Windows hỗ trợ chỉnh sửa ngoại tuyến qua SQLite và đồng bộ hai chiều với D1.
 
 - 🌐 **Bản Web Live:** https://todoapp-rust.minquan-kun.workers.dev
+- [Tải bộ cài TodoApp cho Windows x64](https://github.com/MinQuan-kun/TodoApp/releases/latest)
 
 ---
 
