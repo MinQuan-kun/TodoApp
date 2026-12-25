@@ -20,14 +20,18 @@ pub fn apply_security_headers(mut resp: Response) -> Result<Response> {
     Ok(resp)
 }
 
-pub fn robots_txt() -> Result<Response> {
+pub fn static_response(
+    body: &'static [u8],
+    content_type: &str,
+    max_age_secs: u32,
+) -> Result<Response> {
     let headers = Headers::new();
-    headers.set("Content-Type", "text/plain; charset=utf-8")?;
-    headers.set("Cache-Control", "public, max-age=3600")?;
+    headers.set("Content-Type", content_type)?;
+    headers.set("Cache-Control", &format!("public, max-age={max_age_secs}"))?;
     Ok(ResponseBuilder::new()
         .with_status(200)
         .with_headers(headers)
-        .fixed(b"User-agent: *\nAllow: /\n".to_vec()))
+        .fixed(body.to_vec()))
 }
 
 pub fn html_response<T: Template>(tpl: &T, status: u16) -> Result<Response> {

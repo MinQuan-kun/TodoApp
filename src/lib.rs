@@ -46,7 +46,20 @@ async fn fetch(req: Request, env: Env, _ctx: worker::Context) -> Result<Response
         .delete_async("/api/tasks/:id", handlers::api::api_delete_task)
         .post_async("/api/sync", handlers::api::api_sync)
         .post_async("/api/chat", handlers::api::api_chat)
-        .get("/robots.txt", |_req, _ctx| handlers::robots_txt())
+        .get("/robots.txt", |_req, _ctx| {
+            handlers::static_response(
+                b"User-agent: *\nAllow: /\n",
+                "text/plain; charset=utf-8",
+                3600,
+            )
+        })
+        .get("/googlef9b00d38264b4b16.html", |_req, _ctx| {
+            handlers::static_response(
+                b"google-site-verification: googlef9b00d38264b4b16.html",
+                "text/html; charset=utf-8",
+                3600,
+            )
+        })
         .get("/health", |_req, _ctx| {
             Response::from_json(&serde_json::json!({ "ok": true }))
         })
