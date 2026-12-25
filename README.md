@@ -10,6 +10,8 @@
 
 Ứng dụng quản lý công việc cá nhân tích hợp trợ lý ảo **Miku (Gemini AI)**, được nâng cấp và viết lại hoàn toàn bằng **Full-stack Rust** (**Askama SSR + HTMX**) chạy trên **Cloudflare Workers + Cloudflare D1** để đạt **0ms cold-start** (khắc phục hoàn toàn tình trạng phải chờ container khởi động lại khi deploy trên Render Free).
 
+- Link truy cập: https://todoapp-rust.minquan-kun.workers.dev
+
 > Phiên bản Node.js + Express + React + MongoDB + Redis trước đây được lưu nguyên vẹn tại branch [`legacy-node`](https://github.com/MinQuan-kun/TodoApp/tree/legacy-node) (tag `legacy-node-v1`).
 
 ---
