@@ -53,6 +53,7 @@ import { DatePicker, Editor } from "./Editor";
 import Planner from "./Planner";
 import Assistant from "./Assistant";
 import { Focus, Insights } from "./Insights";
+import Confirmation, { type PendingAction } from "./Confirmation";
 
 const nav = [
   ["overview", "Tổng quan", LayoutGrid],
@@ -118,6 +119,7 @@ export default function Workspace({
     [task, select] = useState<Task>(),
     [toast, say] = useState(""),
     [busy, lock] = useState(false),
+    [pending, ask] = useState<PendingAction>(),
     [dateId, dates] = useState(""),
     [stepsId, showSteps] = useState(""),
     [multi, enable] = useState(false),
@@ -236,7 +238,7 @@ export default function Workspace({
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (document.querySelector('[role="dialog"]')) return;
+      if (document.querySelector('dialog[open], [role="dialog"]')) return;
       if (e.key === "Escape") {
         showSteps("");
         dates("");
@@ -305,22 +307,57 @@ export default function Workspace({
     dates("");
   };
   function remove(rows: Task[]) {
-    if (
-      confirm(
-        "Đưa " +
-          rows.length +
-          " công việc vào thùng rác? Có thể khôi phục trong 30 ngày.",
+    ask({ kind: "trash", tasks: rows });
+  }
+  async function apply(action: PendingAction) {
+    if (busy) return;
+    ask(undefined);
+    if (action.kind === "logout") return logout();
+    if (action.kind === "removeProject") {
+      if (
+        !projects.some(
+          (p) =>
+            p.id === action.project.id &&
+            p.updated_at === action.project.updated_at,
+        )
       )
-    )
-      commit(
-        rows.map((t) => ({ kind: "delete", id: t.id })),
+        return say("Danh mục đã thay đổi. Hãy kiểm tra lại.");
+      if (
+        await commit(
+          [{ kind: "removeProject", id: action.project.id }],
+          "Đã xóa danh mục",
+        )
+      )
+        filterProject("");
+      return;
+    }
+    const versions = new Map(
+      tasks.filter((t) => !t.deleted_at).map((t) => [t.id, t.updated_at]),
+    );
+    if (action.tasks.some((t) => versions.get(t.id) !== t.updated_at))
+      return say("Công việc đã thay đổi. Hãy kiểm tra lại trước khi xác nhận.");
+    if (action.kind === "trash") {
+      const ok = await commit(
+        action.tasks.map((t) => ({ kind: "delete", id: t.id })),
         "Đã chuyển vào thùng rác",
-      ).then((ok) => {
-        if (ok && rows.some((r) => r.id === task?.id)) {
-          select(undefined);
-          open("");
-        }
-      });
+      );
+      if (ok && action.tasks.some((r) => r.id === task?.id)) {
+        select(undefined);
+        open("");
+      }
+    } else if (action.kind === "complete") {
+      await commit(
+        action.tasks.map((t) => patch(t, { status: "complete" })),
+        "Đã hoàn thành công việc đã chọn",
+      );
+    } else if (action.kind === "schedule") {
+      await commit(
+        action.tasks.map((t) =>
+          patch(t, { due_at: move(t.due_at, action.date) }),
+        ),
+        "Đã đổi hạn",
+      );
+    }
   }
   const filtered = (view === "week" && weekTasks ? weekTasks : tasks)
     .filter(
@@ -625,14 +662,7 @@ export default function Workspace({
                 </button>
                 <button
                   title="Xóa danh mục"
-                  onClick={() => {
-                    if (confirm("Xóa danh mục " + p.name + "?"))
-                      commit([{ kind: "removeProject", id: p.id }]).then(
-                        (ok) => {
-                          if (ok) filterProject("");
-                        },
-                      );
-                  }}
+                  onClick={() => ask({ kind: "removeProject", project: p })}
                 >
                   <X />
                 </button>
@@ -903,12 +933,7 @@ export default function Workspace({
                     </button>
                     <button
                       disabled={!rows.length}
-                      onClick={() => {
-                        if (confirm("Hoàn thành " + rows.length + " việc?"))
-                          commit(
-                            rows.map((t) => patch(t, { status: "complete" })),
-                          );
-                      }}
+                      onClick={() => ask({ kind: "complete", tasks: rows })}
                     >
                       <Check />
                       Xong
@@ -932,20 +957,12 @@ export default function Workspace({
                       <DatePicker
                         due={null}
                         change={(date) => {
-                          if (
-                            date &&
-                            confirm("Đổi hạn cho " + rows.length + " việc?")
-                          )
-                            commit(
-                              rows.map((t) =>
-                                patch(t, {
-                                  due_at: move(
-                                    t.due_at,
-                                    local(date).slice(0, 10),
-                                  ),
-                                }),
-                              ),
-                            );
+                          if (date)
+                            ask({
+                              kind: "schedule",
+                              date: local(date).slice(0, 10),
+                              tasks: rows,
+                            });
                         }}
                       />
                     )}
@@ -1093,13 +1110,8 @@ export default function Workspace({
             <button
               className="danger"
               onClick={() => {
-                if (
-                  !sync.pending_count ||
-                  confirm(
-                    "Bạn còn thay đổi chưa đồng bộ. Đăng xuất sẽ xóa chúng trên thiết bị. Tiếp tục?",
-                  )
-                )
-                  logout();
+                if (sync.pending_count) ask({ kind: "logout" });
+                else logout();
               }}
             >
               <LogOut />
@@ -1119,6 +1131,14 @@ export default function Workspace({
           Miku
         </button>
       </nav>
+      {pending && (
+        <Confirmation
+          action={pending}
+          busy={busy}
+          cancel={() => ask(undefined)}
+          accept={() => void apply(pending).catch(fail)}
+        />
+      )}
       {toast && (
         <div className="mt-toast" role="status">
           {toast}
