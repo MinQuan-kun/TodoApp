@@ -4,6 +4,7 @@
   hx-get="/tasks/partial"
   hx-trigger="tasksChanged from:body"
   hx-include="#ws-filter, #ws-date, #ws-page"
+  hx-disinherit="hx-include"
   hx-swap="outerHTML"
 >
   <input type="hidden" id="ws-filter" name="filter" value="{{ filter }}" />

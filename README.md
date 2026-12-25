@@ -39,7 +39,7 @@
 | **Interactivity & UI** | HTMX `2.0` + Tailwind CSS `4.3` | Cập nhật DOM mượt mà, giao diện pastel & responsive |
 | **Database** | Cloudflare D1 (SQLite) | Lưu trữ `users`, `tasks` với SQL migration |
 | **Auth & Crypto** | WebCrypto PBKDF2 + HMAC-SHA256 | Băm mật khẩu và ký cookie phiên `HttpOnly` |
-| **AI Assistant** | Google Gemini REST API (`gemini-2.5-flash`) | Trợ lý Miku hỗ trợ Function Calling CRUD task |
+| **AI Assistant** | Google Gemini REST API (`gemini-3.5-flash-lite`) | Trợ lý Miku hỗ trợ Function Calling CRUD task |
 | **Deploy & CI/CD** | Cloudflare Workers + Wrangler + GitHub Actions | Kiểm thử tự động và triển khai zero cold-start |
 
 ---
@@ -109,7 +109,7 @@ cargo check --target wasm32-unknown-unknown
    npx wrangler secret put SESSION_SECRET
    npx wrangler secret put GEMINI_API_KEY
    ```
-   *(Có thể tuỳ chọn đổi model Gemini qua biến `GEMINI_MODEL` trong `[vars]` của [wrangler.toml](wrangler.toml), mặc định là `gemini-2.5-flash`.)*
+   *(Có thể tuỳ chọn đổi model Gemini qua biến `GEMINI_MODEL` trong `[vars]` của [wrangler.toml](wrangler.toml), mặc định là `gemini-3.5-flash-lite`.)*
 4. Deploy thủ công lần đầu (tuỳ chọn):
    ```bash
    npm run deploy

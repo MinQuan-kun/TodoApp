@@ -74,5 +74,36 @@ pub fn build_hx_trigger(toast: Option<(&str, &str)>, tasks_changed: bool) -> Str
             }),
         );
     }
-    Value::Object(map).to_string()
+    escape_non_ascii_json(&Value::Object(map).to_string())
+}
+
+/// Escapes non-ASCII characters as `\uXXXX` so `HX-Trigger` stays strictly HTTP-header ASCII safe.
+fn escape_non_ascii_json(json: &str) -> String {
+    let mut out = String::with_capacity(json.len());
+    for ch in json.chars() {
+        if ch.is_ascii() {
+            out.push(ch);
+        } else {
+            let mut buf = [0u16; 2];
+            for unit in ch.encode_utf16(&mut buf) {
+                use std::fmt::Write;
+                let _ = write!(out, "\\u{unit:04x}");
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hx_trigger_header_is_pure_ascii_and_valid_json() {
+        let raw = build_hx_trigger(Some(("Nhiệm vụ đã xoá.", "success")), true);
+        assert!(raw.is_ascii());
+        let parsed: Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(parsed["tasksChanged"], Value::Bool(true));
+        assert_eq!(parsed["showToast"]["message"], "Nhiệm vụ đã xoá.");
+    }
 }

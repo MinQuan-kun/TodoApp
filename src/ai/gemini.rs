@@ -203,7 +203,7 @@ pub async fn run_miku_chat(
 
         let headers = Headers::new();
         headers.set("Content-Type", "application/json")?;
-        headers.set("x-goog-api-key", api_key)?;
+        headers.set("x-goog-api-key", api_key.trim())?;
 
         let mut init = RequestInit::new();
         init.with_method(Method::Post)

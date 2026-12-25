@@ -18,4 +18,4 @@ database_id = "eb157bd7-9dbf-4560-9e2e-d489a2766212"
 migrations_dir = "migrations"
 
 [vars]
-GEMINI_MODEL = "gemini-2.5-flash"
+GEMINI_MODEL = "gemini-3.5-flash-lite"

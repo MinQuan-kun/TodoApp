@@ -36,7 +36,7 @@ pub fn gemini_model(env: &Env) -> String {
         .map(|v| v.to_string())
         .ok()
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| "gemini-2.5-flash".to_string())
+        .unwrap_or_else(|| "gemini-3.5-flash-lite".to_string())
 }
 
 pub fn is_https_request(req: &Request) -> bool {

@@ -231,22 +231,25 @@
     }, 15000);
   }
 
-  // Before HTMX submits /chat, capture user text and render user bubble immediately
+  // Before HTMX submits /chat, attach latest history, show user bubble, and prevent duplicate sends
+  const mikuSubmitBtn = mikuForm.querySelector('button[type="submit"]');
   mikuForm.addEventListener("htmx:configRequest", function (evt) {
     const msg = (mikuInput.value || "").trim();
     if (!msg) {
       evt.preventDefault();
       return;
     }
-    syncHistoryField();
+    evt.detail.parameters.message = msg;
+    evt.detail.parameters.history = JSON.stringify(chatHistory.slice(-6));
     messagesEl.appendChild(renderTurnNode("user", msg));
     scrollToBottom();
     mikuForm.dataset.pendingUserMsg = msg;
     mikuInput.value = "";
+    if (mikuSubmitBtn) mikuSubmitBtn.disabled = true;
   });
 
   // After HTMX swaps Miku response into #miku-messages, save both turns to sessionStorage
-  mikuForm.addEventListener("htmx:afterSwap", function () {
+  messagesEl.addEventListener("htmx:afterSwap", function () {
     const pendingMsg = mikuForm.dataset.pendingUserMsg || "";
     delete mikuForm.dataset.pendingUserMsg;
     if (pendingMsg) {
@@ -261,6 +264,10 @@
     }
     saveHistory();
     scrollToBottom();
+  });
+
+  mikuForm.addEventListener("htmx:afterRequest", function () {
+    if (mikuSubmitBtn) mikuSubmitBtn.disabled = false;
   });
 
   mikuForm.addEventListener("htmx:responseError", function () {
