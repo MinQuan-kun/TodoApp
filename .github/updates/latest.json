@@ -1,0 +1,22 @@
+{
+  "version": "3.1.0",
+  "commit": "3a545a7997758ce205aba5bcae07093568e2576f",
+  "pub_date": "2026-12-25T22:42:38Z",
+  "platforms": {
+    "windows-x86_64-nsis": {
+      "url": "https://github.com/MinQuan-kun/TodoApp/releases/download/desktop-v3.1.0/TodoApp_3.1.0_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUdkZOeS82SVN0OUVhYWl3OU9BQk9OYWR0MkFYR1FxUEluMzNTMS9tL2ZlNVNHMXYxQVdQTHA4eFYxdE1veU5IOFFndXcxRFg5UWI3aTUyMFZkdXhMeXZ1cE93SjBNZXdFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjM4NTg2CWZpbGU6VG9kb0FwcF8zLjEuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246My4xLjAKekM2TjhKN2I0TEI2TmRvNS8ySkg4bVMrNG41b0RBTm53aFY0U214eGZXbVp5OGxYU1pBbklUaVpVbGRJUWtrb3dlNEdaQ0xlYlJsN0JpV1FOcDJpQ1E9PQo=",
+      "digest": "sha256:a9281b4dc6569e42e9fa7e5dbf1f6d2440aa9bee9f456c5a71dcafc022836ac5"
+    },
+    "windows-x86_64-msi": {
+      "url": "https://github.com/MinQuan-kun/TodoApp/releases/download/desktop-v3.1.0/TodoApp_3.1.0_x64_en-US.msi",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUdkZOeS82SVN0OUpPOGJyL0dvZ0hERERzcW9WMzI4MnBFTDlMNVBHRDJLV2UxNGNpK3Fha3hORndGSWRjM2V6WmRDY1Rodm9FQjJHMTdSaEdwb1UxZzB4Sjk0Q3owQ3dRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjM4NTg5CWZpbGU6VG9kb0FwcF8zLjEuMF94NjRfZW4tVVMubXNpCXZlcnNpb246My4xLjAKN0NaL3dSbnhCK0xNZTVqa0YvMVVRazFMVWI1eldkNmdqVWVoYWtHRlE2bG5HdWFPUFZ4YXlRMkgzQ2phQkd2cE10dUdPaUZoSGRyOHNoeStLbjZwQmc9PQo=",
+      "digest": "sha256:c7e548a159dcd6a2a50c101caa8bcfbccefdc9eca7331891f24ea035991f64ac"
+    },
+    "windows-x86_64": {
+      "url": "https://github.com/MinQuan-kun/TodoApp/releases/download/desktop-v3.1.0/TodoApp_3.1.0_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUdkZOeS82SVN0OUVhYWl3OU9BQk9OYWR0MkFYR1FxUEluMzNTMS9tL2ZlNVNHMXYxQVdQTHA4eFYxdE1veU5IOFFndXcxRFg5UWI3aTUyMFZkdXhMeXZ1cE93SjBNZXdFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjM4NTg2CWZpbGU6VG9kb0FwcF8zLjEuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246My4xLjAKekM2TjhKN2I0TEI2TmRvNS8ySkg4bVMrNG41b0RBTm53aFY0U214eGZXbVp5OGxYU1pBbklUaVpVbGRJUWtrb3dlNEdaQ0xlYlJsN0JpV1FOcDJpQ1E9PQo=",
+      "digest": "sha256:a9281b4dc6569e42e9fa7e5dbf1f6d2440aa9bee9f456c5a71dcafc022836ac5"
+    }
+  }
+}

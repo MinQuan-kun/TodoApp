@@ -1,0 +1,23 @@
+name: Publish signed Windows update
+on:
+  push:
+    branches: [main]
+    paths: [".github/updates/latest.json"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check release digests and upload the signed feed
+        run: node .github/scripts/desktop-update.mjs publish
+        env:
+          GH_TOKEN: ${{ github.token }}

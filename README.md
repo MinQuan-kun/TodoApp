@@ -178,10 +178,33 @@ npm run deploy
     1. Vào **GitHub Repo → Actions → Desktop CI & Windows Release → Run workflow** để build và tải file cài từ **Artifacts** (`todoapp-desktop-windows`).
     2. Hoặc tạo tag phát hành:
        ```bash
-       git tag desktop-v3.0.0
-       git push origin desktop-v3.0.0
+       git tag desktop-v3.1.0
+       git push origin desktop-v3.1.0
        ```
        Workflow sẽ tự đóng gói bộ cài `.exe` (NSIS) & `.msi` và phát hành trên **GitHub Releases**.
+
+### 3. Cập nhật và gỡ TodoApp trên Windows x64
+
+Từ bản 3.0 trở về trước, thoát hẳn TodoApp và [tải bộ cài mới nhất](https://github.com/MinQuan-kun/TodoApp/releases/latest) một lần. Dùng cùng loại bộ cài đã cài trước đó. Nếu cài lần đầu hãy chọn EXE. Các bản từ 3.1 kiểm tra khi mở ứng dụng, khi kết nối lại mạng và sau mỗi 6 giờ. Nếu kiểm tra thất bại, ứng dụng thử lại sau 15 phút.
+
+- **Cài đặt → Kiểm tra cập nhật** cũng có trong menu chuột phải ở khay hệ thống. TodoApp chỉ tải gói mới hơn từ GitHub Releases của dự án, rồi xác minh chữ ký và phiên bản bằng Tauri. Chọn **Cài và mở lại** hoặc chọn **Thoát hẳn** từ khay hệ thống để cài. Đóng cửa sổ chỉ ẩn ứng dụng. Gói đã tải nằm trong bộ nhớ cho đến khi ứng dụng thoát.
+- **Cài đặt → Gỡ cài đặt TodoApp** hoặc menu khay hệ thống mở hộp thoại xác nhận. Lưu và đồng bộ trước khi gỡ. Nếu dùng EXE, giữ ô xóa dữ liệu ở trạng thái bỏ chọn để giữ dữ liệu trên máy. Tài khoản trên máy chủ vẫn còn. Bạn cũng có thể gỡ qua **Cài đặt Windows → Ứng dụng → Ứng dụng đã cài đặt → TodoApp** sau khi thoát ứng dụng.
+
+### 4. Ký và phát hành bản cập nhật
+
+Tăng phiên bản trong `desktop/package.json`, các tệp khóa, `desktop/src-tauri/Cargo.toml` và `tauri.conf.json`. Giữ nguyên identifier, mã nâng cấp MSI và khóa công khai. Tạo tag mới khớp với phiên bản. Mỗi phiên bản dùng một tag riêng. Chỉ ký các bộ cài đã kiểm tra từ quy trình build đáng tin cậy.
+
+Nếu đã cấu hình GitHub Actions Secrets `TAURI_SIGNING_PRIVATE_KEY` và `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` tương ứng, workflow phát hành sẽ tự ký. Nếu giữ khóa riêng trên máy Windows, sau khi GitHub đã xuất bản hai bộ cài, chạy các lệnh sau tại thư mục gốc ở commit được gắn tag. Cần Node.js 22, Rust và các phụ thuộc Desktop. Khóa cục bộ mặc định nằm ở `%USERPROFILE%\.tauri\TodoApp\updater.key` cùng tệp `.pub`. Sao lưu khóa an toàn, tuyệt đối không commit khóa riêng.
+
+```powershell
+npm.cmd --prefix desktop ci
+node .github/scripts/desktop-update.mjs sign
+git add .github/updates/latest.json
+git commit -m "Publish signed Windows update manifest"
+git push origin main
+```
+
+Script đối chiếu tag, kích thước, SHA-256 với GitHub và kiểm tra chữ ký của cả hai gói bằng Tauri. Khi đẩy manifest lên main, [workflow cập nhật](.github/workflows/desktop-update.yml) kiểm tra lại các tệp và đăng hai chữ ký cùng `latest.json` lên Release. Ứng dụng có thể đọc manifest trên main khi tệp trên Release chưa sẵn sàng. Sau khi phát hành, chạy `cargo test --manifest-path desktop/src-tauri/Cargo.toml verify_published_update -- --ignored --nocapture` để tải và xác minh lại hai gói mà không cài. Chữ ký cập nhật của Tauri độc lập với Authenticode của Windows.
 
 ---
 

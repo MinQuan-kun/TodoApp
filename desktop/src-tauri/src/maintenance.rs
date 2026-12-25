@@ -127,7 +127,7 @@ mod tests {
     use super::*;
 
     #[test]
-    #[ignore = "downloads both signed Windows installers from the latest public release"]
+    #[ignore = "downloads both signed Windows installers or verifies a staged release"]
     fn verify_published_update() {
         let app = tauri::test::mock_builder()
             .plugin(tauri_plugin_updater::Builder::new().build())
@@ -142,15 +142,32 @@ mod tests {
                     .timeout(Duration::from_secs(120))
                     .build()
                     .unwrap();
-                let update = updater.check().await.unwrap().unwrap();
+                let staged = std::env::var_os("TODOAPP_STAGED_FEED").map(PathBuf::from);
+                let update = if let Some(path) = &staged {
+                    let manifest = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+                    updater.restore_update(manifest).unwrap().unwrap()
+                } else {
+                    updater.check().await.unwrap().unwrap()
+                };
                 assert_eq!(update.version, env!("CARGO_PKG_VERSION"));
                 assert!(valid_asset(
                     &update.version,
                     update.download_url.as_str(),
                     kind == "msi"
                 ));
-                let bytes = update.download(|_, _| {}, || {}).await.unwrap();
+                let bytes = if let Some(path) = staged {
+                    let name = update
+                        .download_url
+                        .path_segments()
+                        .unwrap()
+                        .next_back()
+                        .unwrap();
+                    std::fs::read(path.with_file_name(name)).unwrap()
+                } else {
+                    update.download(|_, _| {}, || {}).await.unwrap()
+                };
                 update.verify(&bytes).unwrap();
+                println!("Verified {kind} {} ({} bytes)", update.version, bytes.len());
                 assert!(app
                     .updater()
                     .unwrap()
