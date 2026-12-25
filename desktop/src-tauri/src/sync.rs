@@ -5,13 +5,20 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::LocalDb;
 use crate::models::{
-    AuthUser, ChatMessage, ChatResponse, ProjectRecord, SessionInfo, TaskRecord, WorkspaceSnapshot,
+    AuthUser, ChatMessage, ChatResponse, ProjectRecord, RegisterSessionInfo, SessionInfo,
+    TaskRecord, WorkspaceSnapshot,
 };
 
 #[derive(Deserialize)]
 struct AuthResponse {
     token: String,
     user: AuthUser,
+    recovery_code: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RecoveryCodeResp {
+    recovery_code: String,
 }
 
 #[derive(Deserialize)]
@@ -86,7 +93,7 @@ pub async fn register_remote(
     email: &str,
     password: &str,
     server_url: &str,
-) -> Result<SessionInfo, String> {
+) -> Result<RegisterSessionInfo, String> {
     let clean_url = server_url.trim().trim_end_matches('/');
     let resp = client
         .post(format!("{clean_url}/api/auth/register"))
@@ -111,7 +118,97 @@ pub async fn register_remote(
 
     let _ = sync_with_server(db, client).await;
     let guard = db.lock().map_err(|_| "DB lock error".to_string())?;
-    guard.get_session_info()
+    Ok(RegisterSessionInfo {
+        session: guard.get_session_info()?,
+        recovery_code: data.recovery_code,
+    })
+}
+
+pub async fn reset_password_remote(
+    client: &Client,
+    email: &str,
+    recovery_code: &str,
+    new_password: &str,
+    server_url: &str,
+) -> Result<String, String> {
+    let clean_url = server_url.trim().trim_end_matches('/');
+    let resp = client
+        .post(format!("{clean_url}/api/auth/reset-password"))
+        .json(&serde_json::json!({
+            "email": email,
+            "recovery_code": recovery_code,
+            "new_password": new_password
+        }))
+        .send()
+        .await
+        .map_err(|e| format!("Không kết nối được server: {e}"))?;
+
+    if !resp.status().is_success() {
+        return Err(extract_api_error(resp).await);
+    }
+    let data: RecoveryCodeResp = resp.json().await.map_err(|e| e.to_string())?;
+    Ok(data.recovery_code)
+}
+
+pub async fn change_password_remote(
+    db: &Arc<Mutex<LocalDb>>,
+    client: &Client,
+    current_password: &str,
+    new_password: &str,
+) -> Result<(), String> {
+    let (server_url, token) = {
+        let guard = db.lock().map_err(|_| "DB lock error".to_string())?;
+        let token = guard
+            .get_token()?
+            .ok_or_else(|| "Chưa đăng nhập.".to_string())?;
+        let server_url = guard.get_server_url()?;
+        (server_url, token)
+    };
+
+    let resp = client
+        .post(format!("{server_url}/api/auth/change-password"))
+        .bearer_auth(&token)
+        .json(&serde_json::json!({
+            "current_password": current_password,
+            "new_password": new_password
+        }))
+        .send()
+        .await
+        .map_err(|e| format!("Không kết nối được server: {e}"))?;
+
+    if !resp.status().is_success() {
+        return Err(extract_api_error(resp).await);
+    }
+    Ok(())
+}
+
+pub async fn regenerate_recovery_remote(
+    db: &Arc<Mutex<LocalDb>>,
+    client: &Client,
+    current_password: &str,
+) -> Result<String, String> {
+    let (server_url, token) = {
+        let guard = db.lock().map_err(|_| "DB lock error".to_string())?;
+        let token = guard
+            .get_token()?
+            .ok_or_else(|| "Chưa đăng nhập.".to_string())?;
+        let server_url = guard.get_server_url()?;
+        (server_url, token)
+    };
+
+    let resp = client
+        .post(format!("{server_url}/api/auth/recovery-code"))
+        .bearer_auth(&token)
+        .json(&serde_json::json!({ "current_password": current_password }))
+        .send()
+        .await
+        .map_err(|e| format!("Không kết nối được server: {e}"))?;
+
+    if !resp.status().is_success() {
+        return Err(extract_api_error(resp).await);
+    }
+    let data: RecoveryCodeResp = resp.json().await.map_err(|e| e.to_string())?;
+    Ok(data.recovery_code)
 }
 
 pub async fn sync_with_server(
@@ -179,23 +276,29 @@ pub async fn chat_with_miku_remote(
     history: &[ChatMessage],
     tz_offset_minutes: i32,
 ) -> Result<ChatResponse, String> {
-    let (server_url, token) = {
+    let (server_url, token, custom_key) = {
         let guard = db.lock().map_err(|_| "DB lock error".to_string())?;
         let token = guard
             .get_token()?
             .ok_or_else(|| "Chưa đăng nhập.".to_string())?;
         let server_url = guard.get_server_url()?;
-        (server_url, token)
+        let custom_key = guard.get_effective_custom_gemini_key()?;
+        (server_url, token, custom_key)
     };
 
-    let resp = client
+    let mut req = client
         .post(format!("{server_url}/api/chat"))
         .bearer_auth(&token)
         .json(&serde_json::json!({
             "message": message,
             "history": history,
             "tz_offset_minutes": tz_offset_minutes
-        }))
+        }));
+    if let Some(key) = custom_key {
+        req = req.header("X-Gemini-Api-Key", key);
+    }
+
+    let resp = req
         .send()
         .await
         .map_err(|_| "Không kết nối được Miku AI (kiểm tra lại mạng).".to_string())?;

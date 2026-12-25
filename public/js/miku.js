@@ -34,6 +34,20 @@
     }
   });
 
+  // Copy-to-clipboard buttons (Recovery Code)
+  document.addEventListener("click", function (evt) {
+    const copyBtn = evt.target.closest("[data-copy-text]");
+    if (copyBtn) {
+      const text = copyBtn.getAttribute("data-copy-text") || "";
+      if (text && navigator.clipboard) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast("Đã sao chép mã khôi phục!", "info");
+        });
+      }
+      return;
+    }
+  });
+
   // Clear add-task inputs after successful HTMX POST & sync project options after swaps
   document.body.addEventListener("htmx:afterRequest", function (evt) {
     const elt = evt.detail.elt;
@@ -44,6 +58,10 @@
       if (dueInput) dueInput.value = "";
       const tagsInput = elt.querySelector('input[name="tags"]');
       if (tagsInput) tagsInput.value = "";
+      const notesInput = elt.querySelector('textarea[name="notes"]');
+      if (notesInput) notesInput.value = "";
+      const subtasksInput = elt.querySelector('textarea[name="subtasks"]');
+      if (subtasksInput) subtasksInput.value = "";
     }
   });
 
@@ -116,8 +134,94 @@
   if (!drawer || !toggleBtn || !messagesEl || !mikuForm) return;
 
   const STORAGE_KEY = "todoapp_miku_chat_v1";
+  const KEY_MODE_STORAGE = "todoapp_gemini_mode_v1";
+  const CUSTOM_KEY_STORAGE = "todoapp_custom_gemini_key_v1";
   let isOpen = false;
   let chatHistory = [];
+
+  const keyBtn = document.getElementById("miku-key-btn");
+  const keyPanel = document.getElementById("miku-key-panel");
+  const customKeyBox = document.getElementById("miku-custom-key-box");
+  const customKeyInput = document.getElementById("miku-custom-key-input");
+  const customKeySave = document.getElementById("miku-custom-key-save");
+  const customKeyClear = document.getElementById("miku-custom-key-clear");
+  const modeBtns = document.querySelectorAll("[data-gemini-mode]");
+
+  function getGeminiMode() {
+    try {
+      return localStorage.getItem(KEY_MODE_STORAGE) === "custom" ? "custom" : "system";
+    } catch (_) {
+      return "system";
+    }
+  }
+
+  function getCustomGeminiKey() {
+    try {
+      return (localStorage.getItem(CUSTOM_KEY_STORAGE) || "").trim();
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function refreshKeyUi() {
+    const mode = getGeminiMode();
+    const savedKey = getCustomGeminiKey();
+    modeBtns.forEach((btn) => {
+      const isSelected = btn.getAttribute("data-gemini-mode") === mode;
+      btn.className = isSelected
+        ? "flex-1 py-1 rounded-md font-semibold border border-teal-500 bg-teal-500 text-white cursor-pointer"
+        : "flex-1 py-1 rounded-md font-semibold border border-teal-200 bg-white text-slate-600 hover:bg-teal-50 cursor-pointer";
+    });
+    if (customKeyBox) {
+      customKeyBox.classList.toggle("hidden", mode !== "custom");
+    }
+    if (customKeyInput && document.activeElement !== customKeyInput) {
+      customKeyInput.value = savedKey;
+    }
+    if (keyBtn) {
+      keyBtn.textContent = mode === "custom" && savedKey ? "🔑 Key riêng" : "🔑 Key";
+    }
+  }
+
+  if (keyBtn && keyPanel) {
+    keyBtn.addEventListener("click", () => keyPanel.classList.toggle("hidden"));
+    modeBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextMode = btn.getAttribute("data-gemini-mode") === "custom" ? "custom" : "system";
+        try {
+          localStorage.setItem(KEY_MODE_STORAGE, nextMode);
+        } catch (_) {}
+        refreshKeyUi();
+      });
+    });
+    if (customKeySave && customKeyInput) {
+      customKeySave.addEventListener("click", () => {
+        const val = customKeyInput.value.trim();
+        if (!val) {
+          showToast("Vui lòng nhập Gemini API Token.", "error");
+          return;
+        }
+        try {
+          localStorage.setItem(CUSTOM_KEY_STORAGE, val);
+          localStorage.setItem(KEY_MODE_STORAGE, "custom");
+        } catch (_) {}
+        refreshKeyUi();
+        showToast("Đã lưu Gemini Key cá nhân trên trình duyệt này.", "success");
+      });
+    }
+    if (customKeyClear) {
+      customKeyClear.addEventListener("click", () => {
+        try {
+          localStorage.removeItem(CUSTOM_KEY_STORAGE);
+          localStorage.setItem(KEY_MODE_STORAGE, "system");
+        } catch (_) {}
+        if (customKeyInput) customKeyInput.value = "";
+        refreshKeyUi();
+        showToast("Đã xoá key cá nhân, chuyển về Miku hệ thống.", "info");
+      });
+    }
+    refreshKeyUi();
+  }
 
   function escapeHtml(str) {
     return str
@@ -254,6 +358,16 @@
     if (!msg) {
       evt.preventDefault();
       return;
+    }
+    if (getGeminiMode() === "custom") {
+      const k = getCustomGeminiKey();
+      if (!k) {
+        evt.preventDefault();
+        if (keyPanel) keyPanel.classList.remove("hidden");
+        showToast("Bạn đang chọn Key cá nhân — hãy nhập & lưu Gemini Token trước nhé!", "error");
+        return;
+      }
+      evt.detail.headers["X-Gemini-Api-Key"] = k;
     }
     evt.detail.parameters.message = msg;
     evt.detail.parameters.history = JSON.stringify(chatHistory.slice(-4));

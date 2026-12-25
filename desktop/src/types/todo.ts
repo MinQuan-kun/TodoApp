@@ -1,5 +1,6 @@
 export type Priority = "high" | "medium" | "low";
 export type TaskStatus = "active" | "complete";
+export type Recurrence = "none" | "daily" | "weekly" | "monthly";
 export type SmartView = "all" | "today" | "upcoming" | "overdue" | "high" | "completed";
 export type SortMode = "newest" | "due" | "priority";
 
@@ -12,6 +13,23 @@ export interface AuthUser {
 export interface SessionInfo {
   user: AuthUser | null;
   server_url: string;
+}
+
+export interface RegisterSessionInfo {
+  session: SessionInfo;
+  recovery_code: string | null;
+}
+
+export interface AiSettings {
+  mode: "system" | "custom";
+  has_custom_key: boolean;
+  masked_key: string;
+}
+
+export interface SubtaskItem {
+  id: string;
+  title: string;
+  done: boolean;
 }
 
 export interface Project {
@@ -33,6 +51,9 @@ export interface Task {
   due_at: string | null;
   project_id: string | null;
   tags: string[];
+  notes: string;
+  subtasks: SubtaskItem[];
+  recurrence: Recurrence;
   completed_at: string | null;
   created_at: string;
   updated_at: string;

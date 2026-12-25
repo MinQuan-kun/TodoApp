@@ -46,6 +46,14 @@
         <div class="flex items-center gap-1">
           <button
             type="button"
+            id="miku-key-btn"
+            title="Chọn nguồn Gemini API Key"
+            class="hover:bg-white/20 rounded-full px-2 py-1 text-xs transition-colors cursor-pointer"
+          >
+            🔑 Key
+          </button>
+          <button
+            type="button"
             id="miku-clear-btn"
             title="Xoá đoạn chat hiện tại"
             class="hover:bg-white/20 rounded-full px-2 py-1 text-xs transition-colors cursor-pointer"
@@ -59,6 +67,48 @@
             class="hover:bg-white/20 rounded-full p-1 transition-colors cursor-pointer"
           >
             ✕
+          </button>
+        </div>
+      </div>
+
+      <div id="miku-key-panel" class="hidden px-3 py-2 bg-teal-50 border-b border-teal-100 space-y-2 text-xs">
+        <div class="flex items-center gap-1.5">
+          <button
+            type="button"
+            data-gemini-mode="system"
+            class="flex-1 py-1 rounded-md font-semibold border transition cursor-pointer"
+          >
+            Miku hệ thống
+          </button>
+          <button
+            type="button"
+            data-gemini-mode="custom"
+            class="flex-1 py-1 rounded-md font-semibold border transition cursor-pointer"
+          >
+            Key cá nhân
+          </button>
+        </div>
+        <div id="miku-custom-key-box" class="hidden flex gap-1.5">
+          <input
+            type="password"
+            id="miku-custom-key-input"
+            placeholder="Nhập Gemini API Key (AIza...)"
+            autocomplete="off"
+            class="flex-1 h-7 px-2 rounded border border-teal-200 bg-white text-xs focus:outline-none focus:ring-1 focus:ring-teal-400"
+          />
+          <button
+            type="button"
+            id="miku-custom-key-save"
+            class="px-2.5 h-7 rounded bg-teal-500 text-white font-semibold hover:bg-teal-600 cursor-pointer"
+          >
+            Lưu
+          </button>
+          <button
+            type="button"
+            id="miku-custom-key-clear"
+            class="px-2 h-7 rounded border border-teal-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer"
+          >
+            Xoá
           </button>
         </div>
       </div>

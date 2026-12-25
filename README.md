@@ -19,26 +19,28 @@
 ## 🚀 Tính năng nổi bật
 
 ### 1. Quản lý công việc nâng cao (Web + Desktop dùng chung D1)
+- **Ghi chú chi tiết & Checklist con (`notes`, `subtasks`):** Thêm ghi chú mô tả và các bước checklist con đánh dấu trực tiếp ngay trên từng công việc.
+- **Lặp lại định kỳ (`recurrence`):** Hỗ trợ lặp *Hằng ngày / Hằng tuần / Hằng tháng*; khi đánh dấu hoàn thành sẽ tự động tạo công việc cho kỳ kế tiếp.
 - **Mức độ ưu tiên (`priority`):** Cao / Trung bình / Thấp với badge màu trực quan.
-- **Hạn hoàn thành (`due_at`):** Nhập ngày giờ theo múi giờ local, tự động lọc **Hôm nay**, **Sắp tới (7 ngày)**, và **Quá hạn**.
-- **Dự án / Danh mục (`projects`):** Tạo, đổi tên/màu, xoá danh mục; tách task về Inbox an toàn khi xoá danh mục.
-- **Thẻ (`tags`):** Gắn nhiều tag cho mỗi công việc (tự động chuẩn hoá, tối đa 8 tag/task) và lọc nhanh theo tag.
-- **Tìm kiếm & Sắp xếp:** Tìm nhanh theo tiêu đề, lọc kết hợp trạng thái/ưu tiên/hạn/dự án/tag, sắp xếp theo **Mới nhất**, **Sắp đến hạn**, hoặc **Ưu tiên**.
+- **Hạn hoàn thành (`due_at`):** Nhập ngày giờ theo múi giờ local, tự động lọc **Hôm nay**, **Sắp tới**, và **Quá hạn**.
+- **Dự án / Danh mục (`projects`) & Thẻ (`tags`):** Tạo/xoá danh mục kèm màu sắc, gắn tối đa 8 tag/task và tìm kiếm cả trong tiêu đề lẫn ghi chú.
 
 ### 2. Ứng dụng Windows Desktop (Tauri v2 + React + SQLite Offline)
 - **Bố cục 3 cột hiện đại:**
-  - **Sidebar trái:** Smart Views (Tất cả, Hôm nay, Sắp tới, Quá hạn, Ưu tiên cao, Đã xong), CRUD Dự án, danh sách Tag, trạng thái đồng bộ trực tiếp, Dark/Light mode, đăng xuất.
-  - **Workspace giữa:** Thanh thêm nhanh công việc (chọn Priority, Due date, Dự án, Tags), thanh tìm kiếm (`Ctrl+K`), bộ lọc ưu tiên và sắp xếp.
-  - **Panel phải:** Chỉnh sửa chi tiết task đang chọn và tab **Chat Miku** giữ lịch sử hội thoại.
+  - **Sidebar trái:** Smart Views (Tất cả, Hôm nay, Sắp tới, Quá hạn, Ưu tiên cao, Đã xong), CRUD Dự án, danh sách Tag, trạng thái đồng bộ, cài đặt Bảo mật, Dark/Light mode, Đăng xuất.
+  - **Workspace giữa:** Thanh thêm nhanh công việc (Ưu tiên, Hạn chót, Lặp lại, Danh mục, Tags, Ghi chú & Checklist con), tìm kiếm `Ctrl+K` và sắp xếp.
+  - **Panel phải:** Chỉnh sửa chi tiết task đang chọn (kèm checklist con tương tác) và tab **Chat Miku** giữ lịch sử hội thoại.
+- **Thông báo Windows khi tới hạn (`due_at`):** Tự động kiểm tra ngầm mỗi 30 giây (kể cả khi thu gọn xuống khay hệ thống) và bắn Windows Toast Notification khi công việc sắp đến hạn (trong vòng 30 phút) hoặc vừa tới hạn, có chống lặp thông báo trong SQLite.
 - **Offline-First + Sync hai chiều (`POST /api/sync`):** Lưu toàn bộ dữ liệu trong SQLite (`rusqlite` bundled), mọi thao tác khi mất mạng được ghi vào hàng đợi `pending_ops` và tự động đồng bộ LWW (`updated_at`) mỗi 45 giây hoặc ngay khi bấm **Đồng bộ ngay**.
 - **Windows System Tray & Single Instance:** Không cho mở trùng cửa sổ; nhấn đóng (`X`) thu gọn xuống khay hệ thống với menu *Mở TodoApp*, *Đồng bộ ngay*, *Thoát hẳn*.
 
-### 3. Trợ lý ảo Miku thông minh (Gemini Function Calling)
-- Hỗ trợ tạo, sửa (ưu tiên, hạn, dự án, tag), đánh dấu hoàn thành, liệt kê và xoá task bằng ngôn ngữ tự nhiên tiếng Việt trên cả Web và Desktop.
-- Tối ưu lượng token (giới hạn 500 ký tự/lượt, tối đa 4 lượt hội thoại gần nhất, `maxOutputTokens: 260`), tập trung quản lý công việc, giải toán cơ bản/gợi ý nguồn học và không hỗ trợ viết code.
+### 3. Trợ lý ảo Miku thông minh & Tuỳ chọn Gemini Token cá nhân
+- Hỗ trợ tạo, sửa (ưu tiên, hạn, lặp lại, ghi chú, checklist con, dự án, tag), đánh dấu hoàn thành, liệt kê và xoá task bằng ngôn ngữ tự nhiên tiếng Việt trên cả Web và Desktop.
+- **Tuỳ chọn Gemini API Token:** Người dùng có thể chuyển đổi tức thì ngay trong khung chat Miku giữa **Key hệ thống** (giới hạn tiết kiệm token) và **Key cá nhân (`X-Gemini-Api-Key`)** lưu cục bộ trên từng thiết bị (`localStorage` trên Web, SQLite trên Desktop).
 
-### 4. Zero Cold-Start & Bảo mật
-- **Web SSR + JSON API:** Backend Rust (`worker` + `askama`) hỗ trợ đồng thời session cookie `HttpOnly; SameSite=Lax` cho trình duyệt và `Authorization: Bearer <token>` (ký HMAC-SHA256, băm mật khẩu PBKDF2-SHA256) cho Desktop App.
+### 4. Zero Cold-Start, Đổi mật khẩu & Mã khôi phục
+- **Web SSR + JSON API:** Backend Rust (`worker` + `askama`) hỗ trợ đồng thời session cookie `HttpOnly; SameSite=Lax` cho trình duyệt và `Authorization: Bearer <token>` (HMAC-SHA256 + PBKDF2-SHA256) cho Desktop App.
+- **Bảo mật tài khoản:** Khi đăng ký tài khoản sẽ cấp **Mã khôi phục 1 lần** (`XXXX-XXXX-XXXX-XXXX`, lưu hash PBKDF2 trên D1); hỗ trợ **Đổi mật khẩu**, tạo mới mã khôi phục, và **Quên mật khẩu** tự đặt lại bằng Mã khôi phục trên cả Web lẫn Desktop mà không cần SMTP.
 - **Sync Endpoint & Soft Delete:** Dùng `deleted_at` trên cả `tasks` và `projects` để đảm bảo xoá trên thiết bị này sẽ xoá sạch trên thiết bị kia khi sync.
 
 ---
@@ -183,8 +185,9 @@ TodoApp/
 │       ├── Cargo.toml
 │       └── tauri.conf.json
 ├── migrations/
-│   ├── 0001_init.sql                  # Schema users & tasks ban đầu
-│   └── 0002_productivity_upgrade.sql  # Bảng projects + priority, due_at, tags_json, deleted_at
+│   ├── 0001_init.sql                           # Schema users & tasks ban đầu
+│   ├── 0002_productivity_upgrade.sql           # Bảng projects + priority, due_at, tags_json, deleted_at
+│   └── 0003_notes_subtasks_recurrence_auth.sql # Notes, subtasks_json, recurrence, recovery_hash
 ├── public/                            # Static Assets phục vụ qua Cloudflare CDN
 ├── src/                               # Backend Cloudflare Worker (Rust)
 │   ├── ai/gemini.rs                   # Gemini Function Calling (CRUD task kèm priority/project/tag)

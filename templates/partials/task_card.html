@@ -47,6 +47,18 @@
           </span>
           {% endif %}
 
+          {% if let Some(rec_lbl) = task.recurrence_label %}
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-medium">
+            🔁 {{ rec_lbl }}
+          </span>
+          {% endif %}
+
+          {% if task.subtasks_total > 0 %}
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">
+            ☑ {{ task.subtasks_done }}/{{ task.subtasks_total }}
+          </span>
+          {% endif %}
+
           {% for tg in task.tags %}
           <button
             type="button"
@@ -59,6 +71,27 @@
           </button>
           {% endfor %}
         </div>
+
+        {% if !task.notes.is_empty() %}
+        <p class="text-xs text-muted-foreground whitespace-pre-line break-words bg-slate-50/80 rounded-lg px-2.5 py-2 border border-border/50">{{ task.notes }}</p>
+        {% endif %}
+
+        {% if !task.subtasks.is_empty() %}
+        <div class="space-y-1 pt-0.5">
+          {% for st in task.subtasks %}
+          <button
+            type="button"
+            hx-put="/tasks/{{ task.id }}/subtasks/{{ st.id }}/toggle?filter={{ filter }}&date={{ date_filter }}&priority={{ priority_filter }}&project={{ project_filter }}&tag={{ tag_filter }}&q={{ search_query }}&sort={{ sort_mode }}&page={{ page }}"
+            hx-target="#task-workspace"
+            hx-swap="outerHTML"
+            class="flex items-center gap-2 text-xs text-left w-full py-0.5 px-1 rounded hover:bg-slate-50 cursor-pointer"
+          >
+            <span class="{% if st.done %}text-success{% else %}text-muted-foreground{% endif %}">{% if st.done %}☑{% else %}☐{% endif %}</span>
+            <span class="{% if st.done %}line-through text-muted-foreground{% else %}text-foreground{% endif %} break-words">{{ st.title }}</span>
+          </button>
+          {% endfor %}
+        </div>
+        {% endif %}
       </div>
 
       <form
@@ -106,7 +139,28 @@
             placeholder="Nhãn (phẩy ngăn cách)"
             class="h-8 rounded-md border border-border bg-white px-2 text-xs"
           />
+          <select
+            name="recurrence"
+            class="h-8 rounded-md border border-border bg-white px-2 text-xs sm:col-span-2"
+          >
+            <option value="none" {% if task.recurrence == "none" %}selected{% endif %}>Không lặp</option>
+            <option value="daily" {% if task.recurrence == "daily" %}selected{% endif %}>🔁 Lặp hằng ngày</option>
+            <option value="weekly" {% if task.recurrence == "weekly" %}selected{% endif %}>🔁 Lặp hằng tuần</option>
+            <option value="monthly" {% if task.recurrence == "monthly" %}selected{% endif %}>🔁 Lặp hằng tháng</option>
+          </select>
         </div>
+        <textarea
+          name="notes"
+          rows="2"
+          placeholder="Ghi chú chi tiết..."
+          class="w-full p-2 rounded-md border border-border bg-white text-xs"
+        >{{ task.notes }}</textarea>
+        <textarea
+          name="subtasks"
+          rows="3"
+          placeholder="Checklist con (mỗi dòng 1 mục, dùng [x] cho mục đã xong)..."
+          class="w-full p-2 rounded-md border border-border bg-white text-xs font-mono"
+        >{{ task.subtasks_text }}</textarea>
         <div class="flex gap-2">
           <button
             type="submit"

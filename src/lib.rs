@@ -55,10 +55,23 @@ async fn fetch(req: Request, env: Env, _ctx: worker::Context) -> Result<Response
         .get_async("/register", handlers::auth::get_register)
         .head_async("/register", handlers::auth::get_register)
         .post_async("/register", handlers::auth::post_register)
+        .get_async("/forgot-password", handlers::auth::get_forgot_password)
+        .head_async("/forgot-password", handlers::auth::get_forgot_password)
+        .post_async("/forgot-password", handlers::auth::post_forgot_password)
+        .get_async("/account", handlers::auth::get_account)
+        .post_async("/account/password", handlers::auth::post_change_password)
+        .post_async(
+            "/account/recovery",
+            handlers::auth::post_regenerate_recovery,
+        )
         .post_async("/logout", handlers::auth::post_logout)
         .get_async("/tasks/partial", handlers::tasks::get_tasks_partial)
         .post_async("/tasks", handlers::tasks::post_create_task)
         .put_async("/tasks/:id/toggle", handlers::tasks::put_toggle_task)
+        .put_async(
+            "/tasks/:id/subtasks/:sid/toggle",
+            handlers::tasks::put_toggle_subtask,
+        )
         .put_async("/tasks/:id", handlers::tasks::put_update_task)
         .delete_async("/tasks/:id", handlers::tasks::delete_task_handler)
         .post_async("/projects", handlers::tasks::post_create_project)
@@ -68,6 +81,18 @@ async fn fetch(req: Request, env: Env, _ctx: worker::Context) -> Result<Response
         .options("/api/*rest", handlers::api::api_preflight)
         .post_async("/api/auth/register", handlers::api::api_register)
         .post_async("/api/auth/login", handlers::api::api_login)
+        .post_async(
+            "/api/auth/reset-password",
+            handlers::api::api_reset_password,
+        )
+        .post_async(
+            "/api/auth/change-password",
+            handlers::api::api_change_password,
+        )
+        .post_async(
+            "/api/auth/recovery-code",
+            handlers::api::api_regenerate_recovery,
+        )
         .get_async("/api/auth/me", handlers::api::api_me)
         .get_async("/api/projects", handlers::api::api_list_projects)
         .post_async("/api/projects", handlers::api::api_create_project)

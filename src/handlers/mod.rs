@@ -35,12 +35,23 @@ pub fn static_response(
 }
 
 pub fn html_response<T: Template>(tpl: &T, status: u16) -> Result<Response> {
+    html_response_with_cookie(tpl, status, None)
+}
+
+pub fn html_response_with_cookie<T: Template>(
+    tpl: &T,
+    status: u16,
+    set_cookie: Option<&str>,
+) -> Result<Response> {
     let body = tpl
         .render()
         .map_err(|e| worker::Error::RustError(format!("Template render error: {e}")))?;
     let headers = Headers::new();
     headers.set("Content-Type", "text/html; charset=utf-8")?;
     headers.set("Cache-Control", "no-store")?;
+    if let Some(cookie) = set_cookie {
+        headers.append("Set-Cookie", cookie)?;
+    }
     Ok(ResponseBuilder::new()
         .with_status(status)
         .with_headers(headers)

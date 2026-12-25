@@ -8,13 +8,13 @@ use crate::auth::crypto::random_uuid;
 use crate::auth::middleware::authenticate_request;
 use crate::auth::token::parse_tz_offset;
 use crate::db::models::{
-    format_iso_utc, parse_due_at_to_utc, parse_tags_input, DateFilter, Priority, SortMode,
-    TaskFilter,
+    format_iso_utc, normalize_notes, parse_due_at_to_utc, parse_subtasks_input, parse_tags_input,
+    DateFilter, Priority, Recurrence, SortMode, TaskFilter,
 };
 use crate::db::projects::{create_project, get_project_by_id, list_projects, soft_delete_project};
 use crate::db::tasks::{
-    create_task, delete_task, get_task_by_id, query_workspace_tasks, update_task, NewTaskInput,
-    TaskQueryFilters, UpdateTaskInput,
+    create_task, delete_task, get_task_by_id, query_workspace_tasks, toggle_subtask, update_task,
+    NewTaskInput, TaskQueryFilters, UpdateTaskInput,
 };
 use crate::handlers::{build_hx_trigger, html_response, parse_form_body, redirect_or_htmx_login};
 use crate::views::{
@@ -73,6 +73,9 @@ struct CreateTaskForm {
     due_at: Option<String>,
     project_id: Option<String>,
     tags: Option<String>,
+    notes: Option<String>,
+    subtasks: Option<String>,
+    recurrence: Option<String>,
     filter: Option<String>,
     date: Option<String>,
     #[serde(rename = "priority_filter")]
@@ -90,6 +93,9 @@ struct UpdateTaskForm {
     due_at: Option<String>,
     project_id: Option<String>,
     tags: Option<String>,
+    notes: Option<String>,
+    subtasks: Option<String>,
+    recurrence: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -311,6 +317,17 @@ pub async fn post_create_task(mut req: Request, ctx: RouteContext<()>) -> Result
         .unwrap_or(Priority::Medium);
     let due_at = parse_due_at_to_utc(form.due_at.as_deref(), tz_offset);
     let (_, tags_json) = parse_tags_input(form.tags.as_deref().unwrap_or(""));
+    let notes = form
+        .notes
+        .as_deref()
+        .map(normalize_notes)
+        .unwrap_or_default();
+    let (_, subtasks_json) = parse_subtasks_input(form.subtasks.as_deref().unwrap_or(""));
+    let recurrence = form
+        .recurrence
+        .as_deref()
+        .map(Recurrence::from_str_lossy)
+        .unwrap_or(Recurrence::None);
 
     let task_id = random_uuid();
     let now_iso = format_iso_utc(Utc::now());
@@ -324,6 +341,9 @@ pub async fn post_create_task(mut req: Request, ctx: RouteContext<()>) -> Result
             due_at: due_at.as_deref(),
             project_id,
             tags_json: &tags_json,
+            notes: &notes,
+            subtasks_json: &subtasks_json,
+            recurrence,
             now_iso: &now_iso,
         },
     )
@@ -369,6 +389,7 @@ pub async fn put_toggle_task(req: Request, ctx: RouteContext<()>) -> Result<Resp
         &user.id,
         &UpdateTaskInput {
             new_status: Some(next_status),
+            tz_offset_minutes: tz_offset,
             ..Default::default()
         },
         &now_iso,
@@ -376,12 +397,50 @@ pub async fn put_toggle_task(req: Request, ctx: RouteContext<()>) -> Result<Resp
     .await?;
 
     let msg = if next_status == "complete" {
-        format!("\"{}\" đã hoàn thành.", existing.title)
+        if Recurrence::from_str_lossy(&existing.recurrence) != Recurrence::None {
+            format!("\"{}\" đã xong và đã tạo kỳ lặp tiếp theo.", existing.title)
+        } else {
+            format!("\"{}\" đã hoàn thành.", existing.title)
+        }
     } else {
         format!("\"{}\" đã đổi sang đang làm.", existing.title)
     };
 
     render_workspace_response(&ctx, &user.id, state, tz_offset, Some((&msg, "success"))).await
+}
+
+pub async fn put_toggle_subtask(req: Request, ctx: RouteContext<()>) -> Result<Response> {
+    let Some(user) = authenticate_request(&req, &ctx.env) else {
+        return redirect_or_htmx_login(&req);
+    };
+    let task_id = ctx
+        .param("id")
+        .cloned()
+        .ok_or_else(|| worker::Error::RustError("Missing task id".into()))?;
+    let subtask_id = ctx
+        .param("sid")
+        .cloned()
+        .ok_or_else(|| worker::Error::RustError("Missing subtask id".into()))?;
+    let state = parse_query_state(&req);
+    let tz_offset = req_tz_offset(&req);
+    let db = ctx.d1("DB")?;
+    let now_iso = format_iso_utc(Utc::now());
+
+    if toggle_subtask(&db, &task_id, &user.id, &subtask_id, &now_iso)
+        .await?
+        .is_none()
+    {
+        return render_workspace_response(
+            &ctx,
+            &user.id,
+            state,
+            tz_offset,
+            Some(("Không tìm thấy nhiệm vụ.", "error")),
+        )
+        .await;
+    }
+
+    render_workspace_response(&ctx, &user.id, state, tz_offset, None).await
 }
 
 pub async fn put_update_task(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {
@@ -421,6 +480,8 @@ pub async fn put_update_task(mut req: Request, ctx: RouteContext<()>) -> Result<
         None => (false, None),
     };
     let new_tags_json = form.tags.as_deref().map(|t| parse_tags_input(t).1);
+    let new_subtasks_json = form.subtasks.as_deref().map(|s| parse_subtasks_input(s).1);
+    let new_recurrence = form.recurrence.as_deref().map(Recurrence::from_str_lossy);
 
     let now_iso = format_iso_utc(Utc::now());
     let updated = update_task(
@@ -435,6 +496,10 @@ pub async fn put_update_task(mut req: Request, ctx: RouteContext<()>) -> Result<
             update_project_id,
             new_project_id,
             new_tags_json: new_tags_json.as_deref(),
+            new_notes: form.notes.as_deref(),
+            new_subtasks_json: new_subtasks_json.as_deref(),
+            new_recurrence,
+            tz_offset_minutes: tz_offset,
             ..Default::default()
         },
         &now_iso,

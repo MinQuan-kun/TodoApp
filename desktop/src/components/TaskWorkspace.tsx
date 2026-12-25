@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { ArrowUpDown, PanelRight, Plus, Search, Sparkles } from "lucide-react";
-import type { Priority, Project, SortMode, Task } from "@/types/todo";
+import { ArrowUpDown, ChevronDown, PanelRight, Plus, Search, Sparkles } from "lucide-react";
+import type { Priority, Project, Recurrence, SortMode, SubtaskItem, Task } from "@/types/todo";
 import { TaskItem } from "./TaskItem";
 
 interface TaskWorkspaceProps {
@@ -20,6 +20,7 @@ interface TaskWorkspaceProps {
   onOpenMiku: () => void;
   onSelectTask: (id: string) => void;
   onToggleTask: (task: Task) => void;
+  onToggleSubtask: (taskId: string, subtaskId: string) => void;
   onDeleteTask: (id: string) => void;
   onClickTag: (tag: string) => void;
   onCreateTask: (payload: {
@@ -28,6 +29,9 @@ interface TaskWorkspaceProps {
     dueAt: string | null;
     projectId: string | null;
     tags: string[];
+    notes: string;
+    subtasks: SubtaskItem[];
+    recurrence: Recurrence;
   }) => Promise<void>;
   defaultProjectId: string | null;
 }
@@ -56,6 +60,7 @@ export const TaskWorkspace: React.FC<TaskWorkspaceProps> = ({
   onOpenMiku,
   onSelectTask,
   onToggleTask,
+  onToggleSubtask,
   onDeleteTask,
   onClickTag,
   onCreateTask,
@@ -64,8 +69,12 @@ export const TaskWorkspace: React.FC<TaskWorkspaceProps> = ({
   const [title, setTitle] = useState("");
   const [priority, setPriority] = useState<Priority>("medium");
   const [dueLocal, setDueLocal] = useState("");
+  const [recurrence, setRecurrence] = useState<Recurrence>("none");
   const [projectId, setProjectId] = useState<string>(defaultProjectId || "");
   const [tagsRaw, setTagsRaw] = useState("");
+  const [showExtras, setShowExtras] = useState(false);
+  const [notes, setNotes] = useState("");
+  const [subtasksRaw, setSubtasksRaw] = useState("");
 
   const projectsMap = new Map(projects.map((p) => [p.id, p]));
 
@@ -76,16 +85,28 @@ export const TaskWorkspace: React.FC<TaskWorkspaceProps> = ({
       .split(",")
       .map((s) => s.trim().replace(/^#/, ""))
       .filter(Boolean);
+    const subtasks: SubtaskItem[] = subtasksRaw
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((stTitle) => ({ id: crypto.randomUUID(), title: stTitle, done: false }));
+
     await onCreateTask({
       title: title.trim(),
       priority,
       dueAt: localInputToUtcIso(dueLocal),
       projectId: projectId || defaultProjectId || null,
       tags,
+      notes: notes.trim(),
+      subtasks,
+      recurrence,
     });
     setTitle("");
     setDueLocal("");
     setTagsRaw("");
+    setNotes("");
+    setSubtasksRaw("");
+    setRecurrence("none");
   };
 
   return (
@@ -179,7 +200,7 @@ export const TaskWorkspace: React.FC<TaskWorkspaceProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-2">
             <select
               value={priority}
               onChange={(e) => setPriority(e.target.value as Priority)}
@@ -196,6 +217,17 @@ export const TaskWorkspace: React.FC<TaskWorkspaceProps> = ({
               onChange={(e) => setDueLocal(e.target.value)}
               className="h-8 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-200"
             />
+
+            <select
+              value={recurrence}
+              onChange={(e) => setRecurrence(e.target.value as Recurrence)}
+              className="h-8 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-200"
+            >
+              <option value="none">Không lặp</option>
+              <option value="daily">🔁 Hằng ngày</option>
+              <option value="weekly">🔁 Hằng tuần</option>
+              <option value="monthly">🔁 Hằng tháng</option>
+            </select>
 
             <select
               value={projectId || defaultProjectId || ""}
@@ -217,6 +249,37 @@ export const TaskWorkspace: React.FC<TaskWorkspaceProps> = ({
               placeholder="Nhãn (vd: work, urgent)"
               className="h-8 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-200"
             />
+          </div>
+
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowExtras((v) => !v)}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-violet-600 cursor-pointer"
+            >
+              <ChevronDown
+                className={`size-3.5 transition-transform ${showExtras ? "rotate-180" : ""}`}
+              />
+              {showExtras ? "Ẩn ghi chú & checklist con" : "Thêm ghi chú & checklist con"}
+            </button>
+            {showExtras && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-2">
+                <textarea
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Ghi chú chi tiết..."
+                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-100"
+                />
+                <textarea
+                  rows={2}
+                  value={subtasksRaw}
+                  onChange={(e) => setSubtasksRaw(e.target.value)}
+                  placeholder="Checklist con (mỗi dòng 1 bước)..."
+                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-100"
+                />
+              </div>
+            )}
           </div>
         </form>
       </div>
@@ -241,6 +304,7 @@ export const TaskWorkspace: React.FC<TaskWorkspaceProps> = ({
               selected={selectedTaskId === task.id}
               onSelect={() => onSelectTask(task.id)}
               onToggle={() => onToggleTask(task)}
+              onToggleSubtask={(sid) => onToggleSubtask(task.id, sid)}
               onDelete={() => onDeleteTask(task.id)}
               onClickTag={onClickTag}
             />

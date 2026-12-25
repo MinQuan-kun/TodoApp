@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}Mã Khôi Phục Tài Khoản - TodoApp{% endblock %}
+
+{% block content %}
+<div class="min-h-screen w-full flex items-center justify-center px-4 py-8">
+  <div class="max-w-md w-full bg-card text-card-foreground rounded-xl border border-border/50 p-6 sm:p-8 shadow-custom-lg animate-fade-in space-y-5">
+    <div class="text-center space-y-2">
+      <img src="/favicon.svg?v=2" alt="TodoApp Logo" class="size-12 mx-auto rounded-xl shadow-custom-md" />
+      <h1 class="text-2xl font-extrabold text-primary">Lưu Mã Khôi Phục</h1>
+      <p class="text-sm text-muted-foreground">
+        Chào mừng <strong>{{ username }}</strong>! Hãy lưu lại mã dưới đây để đặt lại mật khẩu nếu lỡ quên.
+      </p>
+    </div>
+
+    <div class="rounded-xl border border-amber-200 bg-amber-50/80 p-4 space-y-2 text-center">
+      <p class="text-xs font-semibold text-amber-800 uppercase tracking-wide">
+        Mã khôi phục một lần (chỉ hiện 1 lần)
+      </p>
+      <div class="flex items-center justify-center gap-2">
+        <code class="text-lg font-mono font-bold tracking-wider text-slate-900 bg-white px-3 py-1.5 rounded-lg border border-amber-200 select-all">
+          {{ recovery_code }}
+        </code>
+        <button
+          type="button"
+          data-copy-text="{{ recovery_code }}"
+          class="px-3 py-1.5 rounded-lg border border-amber-300 bg-white text-xs font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
+        >
+          Sao chép
+        </button>
+      </div>
+      <p class="text-xs text-amber-700">
+        Bạn có thể tạo mã mới bất kỳ lúc nào trong mục Tài khoản sau khi đăng nhập.
+      </p>
+    </div>
+
+    <a
+      href="/"
+      class="w-full h-11 rounded-md bg-gradient-primary text-primary-foreground font-semibold text-sm flex items-center justify-center hover:shadow-glow transition-all"
+    >
+      Tôi đã lưu, vào TodoApp →
+    </a>
+  </div>
+</div>
+{% endblock %}

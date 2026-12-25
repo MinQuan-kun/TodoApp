@@ -1,10 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
+  AiSettings,
   ChatMessage,
   ChatResponse,
   Priority,
+  Recurrence,
+  RegisterSessionInfo,
   SessionInfo,
+  SubtaskItem,
   TaskStatus,
   WorkspaceSnapshot,
 } from "@/types/todo";
@@ -12,10 +16,24 @@ import type {
 export const api = {
   getSession: () => invoke<SessionInfo>("get_session"),
   setServerUrl: (serverUrl: string) => invoke<void>("set_server_url", { serverUrl }),
+  getAiSettings: () => invoke<AiSettings>("get_ai_settings"),
+  setAiSettings: (mode: "system" | "custom", customKey: string | null) =>
+    invoke<AiSettings>("set_ai_settings", { mode, customKey }),
+
   login: (email: string, password: string, serverUrl: string) =>
     invoke<SessionInfo>("login", { email, password, serverUrl }),
   register: (username: string, email: string, password: string, serverUrl: string) =>
-    invoke<SessionInfo>("register", { username, email, password, serverUrl }),
+    invoke<RegisterSessionInfo>("register", { username, email, password, serverUrl }),
+  resetPassword: (
+    email: string,
+    recoveryCode: string,
+    newPassword: string,
+    serverUrl: string
+  ) => invoke<string>("reset_password", { email, recoveryCode, newPassword, serverUrl }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    invoke<void>("change_password", { currentPassword, newPassword }),
+  regenerateRecovery: (currentPassword: string) =>
+    invoke<string>("regenerate_recovery", { currentPassword }),
   logout: () => invoke<void>("logout"),
 
   getSnapshot: () => invoke<WorkspaceSnapshot>("get_snapshot"),
@@ -33,6 +51,9 @@ export const api = {
     dueAt: string | null;
     projectId: string | null;
     tags: string[];
+    notes: string;
+    subtasks: SubtaskItem[];
+    recurrence: Recurrence;
   }) => invoke<WorkspaceSnapshot>("create_task", payload),
 
   updateTask: (payload: {
@@ -43,7 +64,14 @@ export const api = {
     dueAt: string | null;
     projectId: string | null;
     tags: string[];
+    notes: string;
+    subtasks: SubtaskItem[];
+    recurrence: Recurrence;
+    tzOffsetMinutes: number;
   }) => invoke<WorkspaceSnapshot>("update_task", payload),
+
+  toggleSubtask: (taskId: string, subtaskId: string) =>
+    invoke<WorkspaceSnapshot>("toggle_subtask", { taskId, subtaskId }),
 
   deleteTask: (id: string) => invoke<WorkspaceSnapshot>("delete_task", { id }),
 

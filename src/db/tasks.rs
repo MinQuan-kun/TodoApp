@@ -3,9 +3,43 @@ use serde::Deserialize;
 use worker::{wasm_bindgen::JsValue, D1Database, Result};
 
 use crate::db::models::{
-    date_filter_start_iso, format_iso_utc, normalize_tags_list, DateFilter, Priority, SortMode,
-    TaskFilter, TaskRow, PAGE_LIMIT,
+    date_filter_start_iso, format_iso_utc, next_occurrence_utc, normalize_notes,
+    normalize_subtasks_list, normalize_tags_list, DateFilter, Priority, Recurrence, SortMode,
+    SubtaskItem, TaskFilter, TaskRow, PAGE_LIMIT,
 };
+
+const TASK_COLS: &str = "id, user_id, title, status, priority, due_at, project_id, tags_json, notes, subtasks_json, recurrence, completed_at, created_at, updated_at, deleted_at";
+
+#[derive(Debug, Clone, Default)]
+pub struct NewTaskInput<'a> {
+    pub id: &'a str,
+    pub user_id: &'a str,
+    pub title: &'a str,
+    pub priority: Priority,
+    pub due_at: Option<&'a str>,
+    pub project_id: Option<&'a str>,
+    pub tags_json: &'a str,
+    pub notes: &'a str,
+    pub subtasks_json: &'a str,
+    pub recurrence: Recurrence,
+    pub now_iso: &'a str,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct UpdateTaskInput<'a> {
+    pub new_title: Option<&'a str>,
+    pub new_status: Option<&'a str>,
+    pub new_priority: Option<Priority>,
+    pub update_due_at: bool,
+    pub new_due_at: Option<&'a str>,
+    pub update_project_id: bool,
+    pub new_project_id: Option<&'a str>,
+    pub new_tags_json: Option<&'a str>,
+    pub new_notes: Option<&'a str>,
+    pub new_subtasks_json: Option<&'a str>,
+    pub new_recurrence: Option<Recurrence>,
+    pub tz_offset_minutes: i32,
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct TaskQueryFilters<'a> {
@@ -27,30 +61,6 @@ pub struct WorkspaceQueryResult {
     pub page: usize,
     pub total_pages: usize,
     pub all_tags: Vec<String>,
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct NewTaskInput<'a> {
-    pub id: &'a str,
-    pub user_id: &'a str,
-    pub title: &'a str,
-    pub priority: Priority,
-    pub due_at: Option<&'a str>,
-    pub project_id: Option<&'a str>,
-    pub tags_json: &'a str,
-    pub now_iso: &'a str,
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct UpdateTaskInput<'a> {
-    pub new_title: Option<&'a str>,
-    pub new_status: Option<&'a str>,
-    pub new_priority: Option<Priority>,
-    pub update_due_at: bool,
-    pub new_due_at: Option<&'a str>,
-    pub update_project_id: bool,
-    pub new_project_id: Option<&'a str>,
-    pub new_tags_json: Option<&'a str>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -129,7 +139,7 @@ pub async fn query_workspace_tasks(
                AND (?4 IS NULL OR priority = ?4)
                AND (?5 IS NULL OR project_id = ?5)
                AND (?6 IS NULL OR lower(tags_json) LIKE lower(?6))
-               AND (?7 IS NULL OR lower(title) LIKE lower(?7))",
+               AND (?7 IS NULL OR lower(title) LIKE lower(?7) OR lower(notes) LIKE lower(?7))",
         )
         .bind(&[
             JsValue::from_str(user_id),
@@ -180,7 +190,7 @@ pub async fn query_workspace_tasks(
     };
 
     let sql = format!(
-        "SELECT id, user_id, title, status, priority, due_at, project_id, tags_json, completed_at, created_at, updated_at, deleted_at
+        "SELECT {TASK_COLS}
          FROM tasks
          WHERE user_id = ?1
            AND deleted_at IS NULL
@@ -191,7 +201,7 @@ pub async fn query_workspace_tasks(
            AND (?4 IS NULL OR priority = ?4)
            AND (?5 IS NULL OR project_id = ?5)
            AND (?6 IS NULL OR lower(tags_json) LIKE lower(?6))
-           AND (?7 IS NULL OR lower(title) LIKE lower(?7))
+           AND (?7 IS NULL OR lower(title) LIKE lower(?7) OR lower(notes) LIKE lower(?7))
            AND (?8 IS NULL OR status = ?8)
          {order_clause}
          LIMIT ?9 OFFSET ?11"
@@ -301,7 +311,7 @@ pub async fn list_tasks_filtered_api(
     };
 
     let sql = format!(
-        "SELECT id, user_id, title, status, priority, due_at, project_id, tags_json, completed_at, created_at, updated_at, deleted_at
+        "SELECT {TASK_COLS}
          FROM tasks
          WHERE user_id = ?1
            AND deleted_at IS NULL
@@ -312,7 +322,7 @@ pub async fn list_tasks_filtered_api(
            AND (?4 IS NULL OR priority = ?4)
            AND (?5 IS NULL OR project_id = ?5)
            AND (?6 IS NULL OR lower(tags_json) LIKE lower(?6))
-           AND (?7 IS NULL OR lower(title) LIKE lower(?7))
+           AND (?7 IS NULL OR lower(title) LIKE lower(?7) OR lower(notes) LIKE lower(?7))
            AND (?8 IS NULL OR status = ?8)
          {order_clause}
          LIMIT 500"
@@ -338,12 +348,12 @@ pub async fn get_task_by_id(
     user_id: &str,
 ) -> Result<Option<TaskRow>> {
     let stmt = db
-        .prepare(
-            "SELECT id, user_id, title, status, priority, due_at, project_id, tags_json, completed_at, created_at, updated_at, deleted_at
+        .prepare(format!(
+            "SELECT {TASK_COLS}
              FROM tasks
              WHERE id = ?1 AND user_id = ?2 AND deleted_at IS NULL
-             LIMIT 1",
-        )
+             LIMIT 1"
+        ))
         .bind(&[JsValue::from_str(task_id), JsValue::from_str(user_id)])?;
     stmt.first::<TaskRow>(None).await
 }
@@ -354,13 +364,19 @@ pub async fn create_task(db: &D1Database, input: &NewTaskInput<'_>) -> Result<Ta
         .project_id
         .map(JsValue::from_str)
         .unwrap_or(JsValue::NULL);
+    let clean_notes = normalize_notes(input.notes);
+    let clean_subtasks = if input.subtasks_json.trim().is_empty() {
+        "[]"
+    } else {
+        input.subtasks_json
+    };
 
     let stmt = db
         .prepare(
             "INSERT INTO tasks (
-                id, user_id, title, status, priority, due_at, project_id, tags_json, completed_at, created_at, updated_at, deleted_at
+                id, user_id, title, status, priority, due_at, project_id, tags_json, notes, subtasks_json, recurrence, completed_at, created_at, updated_at, deleted_at
              )
-             VALUES (?1, ?2, ?3, 'active', ?4, ?5, ?6, ?7, NULL, ?8, ?8, NULL)",
+             VALUES (?1, ?2, ?3, 'active', ?4, ?5, ?6, ?7, ?8, ?9, ?10, NULL, ?11, ?11, NULL)",
         )
         .bind(&[
             JsValue::from_str(input.id),
@@ -370,6 +386,9 @@ pub async fn create_task(db: &D1Database, input: &NewTaskInput<'_>) -> Result<Ta
             due_js,
             project_js,
             JsValue::from_str(input.tags_json),
+            JsValue::from_str(&clean_notes),
+            JsValue::from_str(clean_subtasks),
+            JsValue::from_str(input.recurrence.as_str()),
             JsValue::from_str(input.now_iso),
         ])?;
     stmt.run().await?;
@@ -383,6 +402,9 @@ pub async fn create_task(db: &D1Database, input: &NewTaskInput<'_>) -> Result<Ta
         due_at: input.due_at.map(ToString::to_string),
         project_id: input.project_id.map(ToString::to_string),
         tags_json: input.tags_json.to_string(),
+        notes: clean_notes,
+        subtasks_json: clean_subtasks.to_string(),
+        recurrence: input.recurrence.as_str().to_string(),
         completed_at: None,
         created_at: input.now_iso.to_string(),
         updated_at: input.now_iso.to_string(),
@@ -436,6 +458,21 @@ pub async fn update_task(
         .map(ToString::to_string)
         .unwrap_or_else(|| existing.tags_json.clone());
 
+    let notes = patch
+        .new_notes
+        .map(normalize_notes)
+        .unwrap_or_else(|| existing.notes.clone());
+
+    let subtasks_json = patch
+        .new_subtasks_json
+        .map(ToString::to_string)
+        .unwrap_or_else(|| existing.subtasks_json.clone());
+
+    let recurrence = patch
+        .new_recurrence
+        .map(|r| r.as_str().to_string())
+        .unwrap_or_else(|| existing.recurrence.clone());
+
     let completed_at = if status == "complete" {
         existing
             .completed_at
@@ -461,8 +498,8 @@ pub async fn update_task(
     let stmt = db
         .prepare(
             "UPDATE tasks
-             SET title = ?1, status = ?2, priority = ?3, due_at = ?4, project_id = ?5, tags_json = ?6, completed_at = ?7, updated_at = ?8
-             WHERE id = ?9 AND user_id = ?10 AND deleted_at IS NULL",
+             SET title = ?1, status = ?2, priority = ?3, due_at = ?4, project_id = ?5, tags_json = ?6, notes = ?7, subtasks_json = ?8, recurrence = ?9, completed_at = ?10, updated_at = ?11
+             WHERE id = ?12 AND user_id = ?13 AND deleted_at IS NULL",
         )
         .bind(&[
             JsValue::from_str(&title),
@@ -471,6 +508,9 @@ pub async fn update_task(
             due_js,
             project_js,
             JsValue::from_str(&tags_json),
+            JsValue::from_str(&notes),
+            JsValue::from_str(&subtasks_json),
+            JsValue::from_str(&recurrence),
             completed_js,
             JsValue::from_str(now_iso),
             JsValue::from_str(task_id),
@@ -478,7 +518,7 @@ pub async fn update_task(
         ])?;
     stmt.run().await?;
 
-    Ok(Some(TaskRow {
+    let updated = TaskRow {
         id: existing.id,
         user_id: existing.user_id,
         title,
@@ -487,11 +527,85 @@ pub async fn update_task(
         due_at,
         project_id,
         tags_json,
+        notes,
+        subtasks_json,
+        recurrence,
         completed_at,
         created_at: existing.created_at,
         updated_at: now_iso.to_string(),
         deleted_at: None,
-    }))
+    };
+
+    if existing.status == "active" && updated.status == "complete" {
+        let rec = Recurrence::from_str_lossy(&updated.recurrence);
+        if rec != Recurrence::None {
+            let next_due = next_occurrence_utc(
+                updated.due_at.as_deref(),
+                rec,
+                patch.tz_offset_minutes,
+                Utc::now(),
+            );
+            let reset_subtasks: Vec<SubtaskItem> = updated
+                .parsed_subtasks()
+                .into_iter()
+                .map(|mut s| {
+                    s.done = false;
+                    s
+                })
+                .collect();
+            let (_, reset_subtasks_json) = normalize_subtasks_list(&reset_subtasks);
+            let next_id = crate::auth::crypto::random_uuid();
+            let prio = Priority::from_str_lossy(&updated.priority);
+            let _ = create_task(
+                db,
+                &NewTaskInput {
+                    id: &next_id,
+                    user_id,
+                    title: &updated.title,
+                    priority: prio,
+                    due_at: next_due.as_deref(),
+                    project_id: updated.project_id.as_deref(),
+                    tags_json: &updated.tags_json,
+                    notes: &updated.notes,
+                    subtasks_json: &reset_subtasks_json,
+                    recurrence: rec,
+                    now_iso,
+                },
+            )
+            .await?;
+        }
+    }
+
+    Ok(Some(updated))
+}
+
+pub async fn toggle_subtask(
+    db: &D1Database,
+    task_id: &str,
+    user_id: &str,
+    subtask_id: &str,
+    now_iso: &str,
+) -> Result<Option<TaskRow>> {
+    let Some(existing) = get_task_by_id(db, task_id, user_id).await? else {
+        return Ok(None);
+    };
+    let mut items = existing.parsed_subtasks();
+    let Some(item) = items.iter_mut().find(|s| s.id == subtask_id) else {
+        return Ok(Some(existing));
+    };
+    item.done = !item.done;
+    let (_, next_json) = normalize_subtasks_list(&items);
+    update_task(
+        db,
+        task_id,
+        user_id,
+        &UpdateTaskInput {
+            new_subtasks_json: Some(&next_json),
+            ..Default::default()
+        },
+        now_iso,
+    )
+    .await
 }
 
 pub async fn delete_task(
@@ -546,6 +660,9 @@ pub async fn upsert_task_lww(db: &D1Database, incoming: &TaskRow, user_id: &str)
     };
     let priority = Priority::from_str_lossy(&incoming.priority).as_str();
     let (_, clean_tags_json) = crate::db::models::parse_tags_input(&incoming.tags_json);
+    let clean_notes = normalize_notes(&incoming.notes);
+    let (_, clean_subtasks_json) = crate::db::models::parse_subtasks_input(&incoming.subtasks_json);
+    let clean_recurrence = Recurrence::from_str_lossy(&incoming.recurrence).as_str();
 
     let due_js = incoming
         .due_at
@@ -571,9 +688,9 @@ pub async fn upsert_task_lww(db: &D1Database, incoming: &TaskRow, user_id: &str)
     let stmt = db
         .prepare(
             "INSERT INTO tasks (
-                id, user_id, title, status, priority, due_at, project_id, tags_json, completed_at, created_at, updated_at, deleted_at
+                id, user_id, title, status, priority, due_at, project_id, tags_json, notes, subtasks_json, recurrence, completed_at, created_at, updated_at, deleted_at
              )
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
              ON CONFLICT(id) DO UPDATE SET
                 title = excluded.title,
                 status = excluded.status,
@@ -581,6 +698,9 @@ pub async fn upsert_task_lww(db: &D1Database, incoming: &TaskRow, user_id: &str)
                 due_at = excluded.due_at,
                 project_id = excluded.project_id,
                 tags_json = excluded.tags_json,
+                notes = excluded.notes,
+                subtasks_json = excluded.subtasks_json,
+                recurrence = excluded.recurrence,
                 completed_at = excluded.completed_at,
                 updated_at = excluded.updated_at,
                 deleted_at = excluded.deleted_at
@@ -595,6 +715,9 @@ pub async fn upsert_task_lww(db: &D1Database, incoming: &TaskRow, user_id: &str)
             due_js,
             project_js,
             JsValue::from_str(&clean_tags_json),
+            JsValue::from_str(&clean_notes),
+            JsValue::from_str(&clean_subtasks_json),
+            JsValue::from_str(clean_recurrence),
             completed_js,
             JsValue::from_str(&incoming.created_at),
             JsValue::from_str(&incoming.updated_at),
@@ -612,23 +735,23 @@ pub async fn list_tasks_since(
     match since_iso.map(str::trim).filter(|s| !s.is_empty()) {
         Some(since) => {
             let stmt = db
-                .prepare(
-                    "SELECT id, user_id, title, status, priority, due_at, project_id, tags_json, completed_at, created_at, updated_at, deleted_at
+                .prepare(format!(
+                    "SELECT {TASK_COLS}
                      FROM tasks
                      WHERE user_id = ?1 AND updated_at > ?2
-                     ORDER BY updated_at ASC",
-                )
+                     ORDER BY updated_at ASC"
+                ))
                 .bind(&[JsValue::from_str(user_id), JsValue::from_str(since)])?;
             stmt.all().await?.results::<TaskRow>()
         }
         None => {
             let stmt = db
-                .prepare(
-                    "SELECT id, user_id, title, status, priority, due_at, project_id, tags_json, completed_at, created_at, updated_at, deleted_at
+                .prepare(format!(
+                    "SELECT {TASK_COLS}
                      FROM tasks
                      WHERE user_id = ?1 AND deleted_at IS NULL
-                     ORDER BY created_at DESC",
-                )
+                     ORDER BY created_at DESC"
+                ))
                 .bind(&[JsValue::from_str(user_id)])?;
             stmt.all().await?.results::<TaskRow>()
         }
@@ -649,15 +772,15 @@ pub async fn list_tasks_for_ai(
 
     let capped_limit = limit.clamp(1, 50) as f64;
     let stmt = db
-        .prepare(
-            "SELECT id, user_id, title, status, priority, due_at, project_id, tags_json, completed_at, created_at, updated_at, deleted_at
+        .prepare(format!(
+            "SELECT {TASK_COLS}
              FROM tasks
              WHERE user_id = ?1
                AND deleted_at IS NULL
                AND (?2 IS NULL OR status = ?2)
              ORDER BY created_at DESC
-             LIMIT ?3",
-        )
+             LIMIT ?3"
+        ))
         .bind(&[
             JsValue::from_str(user_id),
             status_js,

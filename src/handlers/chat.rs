@@ -1,10 +1,12 @@
 use serde::Deserialize;
 use worker::{console_error, Request, Response, Result, RouteContext};
 
-use crate::ai::gemini::{format_miku_html, run_miku_chat, ClientChatTurn, MikuChatContext};
+use crate::ai::gemini::{
+    format_miku_html, resolve_gemini_key, run_miku_chat, ClientChatTurn, MikuChatContext,
+};
 use crate::auth::middleware::authenticate_request;
 use crate::auth::token::parse_tz_offset;
-use crate::config::{gemini_api_key, gemini_model};
+use crate::config::gemini_model;
 use crate::handlers::{build_hx_trigger, html_response, parse_form_body, redirect_or_htmx_login};
 use crate::views::ChatMessageTemplate;
 
@@ -21,6 +23,7 @@ pub async fn post_chat(mut req: Request, ctx: RouteContext<()>) -> Result<Respon
 
     let cookie = req.headers().get("Cookie").ok().flatten();
     let tz_offset = parse_tz_offset(cookie.as_deref());
+    let resolved_key = resolve_gemini_key(&req, &ctx.env);
     let form: ChatForm = parse_form_body(&mut req).await?;
     let message = form.message.trim();
 
@@ -44,14 +47,12 @@ pub async fn post_chat(mut req: Request, ctx: RouteContext<()>) -> Result<Respon
         );
     }
 
-    let api_key = match gemini_api_key(&ctx.env) {
-        Ok(k) if !k.trim().is_empty() => k,
-        _ => {
+    let resolved = match resolved_key {
+        Ok(k) => k,
+        Err(msg) => {
             return html_response(
                 &ChatMessageTemplate {
-                    reply_html: format_miku_html(
-                        "Hệ thống chưa cấu hình **GEMINI_API_KEY** trên Cloudflare Worker rồi! 🔑😿",
-                    ),
+                    reply_html: format_miku_html(msg),
                 },
                 200,
             );
@@ -69,7 +70,7 @@ pub async fn post_chat(mut req: Request, ctx: RouteContext<()>) -> Result<Respon
     let chat_ctx = MikuChatContext {
         user_id: &user.id,
         username: &user.username,
-        api_key: &api_key,
+        api_key: resolved.as_str(),
         model: &model,
         tz_offset_minutes: tz_offset,
     };
@@ -91,9 +92,14 @@ pub async fn post_chat(mut req: Request, ctx: RouteContext<()>) -> Result<Respon
         }
         Err(err) => {
             console_error!("Gemini chat error: {err}");
+            let msg = if resolved.is_custom() && err.to_string().contains("Gemini API HTTP 40") {
+                "Gemini Token cá nhân của bạn không hợp lệ hoặc hết hạn mức. Kiểm tra lại key nhé! 🔑😿"
+            } else {
+                "Miku bị lỗi khi kết nối tới Gemini rồi... 🎤😿"
+            };
             html_response(
                 &ChatMessageTemplate {
-                    reply_html: format_miku_html("Miku bị lỗi khi kết nối tới Gemini rồi... 🎤😿"),
+                    reply_html: format_miku_html(msg),
                 },
                 200,
             )

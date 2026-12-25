@@ -8,6 +8,7 @@ import {
   Flame,
   FolderPlus,
   Inbox,
+  KeyRound,
   LogOut,
   Moon,
   RefreshCw,
@@ -37,6 +38,7 @@ interface SidebarProps {
   onCreateProject: (name: string, color: string) => Promise<void>;
   onDeleteProject: (id: string) => Promise<void>;
   onSyncNow: () => Promise<void>;
+  onOpenAccount: () => void;
   onLogout: () => Promise<void>;
 }
 
@@ -61,6 +63,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCreateProject,
   onDeleteProject,
   onSyncNow,
+  onOpenAccount,
   onLogout,
 }) => {
   const [addingProj, setAddingProj] = useState(false);
@@ -324,13 +327,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={onLogout}
-          className="w-full h-8 rounded-lg flex items-center justify-center gap-1.5 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors cursor-pointer"
-        >
-          <LogOut className="size-3.5" /> Đăng xuất
-        </button>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={onOpenAccount}
+            className="h-8 rounded-lg flex items-center justify-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <KeyRound className="size-3.5" /> Bảo mật
+          </button>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="h-8 rounded-lg flex items-center justify-center gap-1.5 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors cursor-pointer"
+          >
+            <LogOut className="size-3.5" /> Đăng xuất
+          </button>
+        </div>
       </div>
     </aside>
   );

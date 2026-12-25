@@ -16,6 +16,19 @@ pub struct SessionInfo {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegisterSessionInfo {
+    pub session: SessionInfo,
+    pub recovery_code: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AiSettings {
+    pub mode: String,
+    pub has_custom_key: bool,
+    pub masked_key: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProjectRecord {
     pub id: String,
     pub user_id: String,
@@ -24,6 +37,13 @@ pub struct ProjectRecord {
     pub created_at: String,
     pub updated_at: String,
     pub deleted_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SubtaskItem {
+    pub id: String,
+    pub title: String,
+    pub done: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -36,10 +56,24 @@ pub struct TaskRecord {
     pub due_at: Option<String>,
     pub project_id: Option<String>,
     pub tags_json: String,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default = "default_empty_array_json")]
+    pub subtasks_json: String,
+    #[serde(default = "default_recurrence")]
+    pub recurrence: String,
     pub completed_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
     pub deleted_at: Option<String>,
+}
+
+fn default_empty_array_json() -> String {
+    "[]".to_string()
+}
+
+fn default_recurrence() -> String {
+    "none".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -52,6 +86,9 @@ pub struct TaskDto {
     pub due_at: Option<String>,
     pub project_id: Option<String>,
     pub tags: Vec<String>,
+    pub notes: String,
+    pub subtasks: Vec<SubtaskItem>,
+    pub recurrence: String,
     pub completed_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -61,6 +98,8 @@ pub struct TaskDto {
 impl From<TaskRecord> for TaskDto {
     fn from(r: TaskRecord) -> Self {
         let tags = serde_json::from_str::<Vec<String>>(&r.tags_json).unwrap_or_default();
+        let subtasks =
+            serde_json::from_str::<Vec<SubtaskItem>>(&r.subtasks_json).unwrap_or_default();
         Self {
             id: r.id,
             user_id: r.user_id,
@@ -70,6 +109,9 @@ impl From<TaskRecord> for TaskDto {
             due_at: r.due_at,
             project_id: r.project_id,
             tags,
+            notes: r.notes,
+            subtasks,
+            recurrence: r.recurrence,
             completed_at: r.completed_at,
             created_at: r.created_at,
             updated_at: r.updated_at,

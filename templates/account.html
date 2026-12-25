@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+
+{% block title %}Tài Khoản & Bảo Mật - TodoApp{% endblock %}
+
+{% block content %}
+<div class="container py-8 mx-auto px-4">
+  <div class="max-w-lg w-full mx-auto bg-card text-card-foreground rounded-xl border border-border/50 p-6 sm:p-8 shadow-custom-lg animate-fade-in space-y-6">
+    <div class="flex items-center justify-between gap-2">
+      <div>
+        <h1 class="text-2xl font-extrabold text-primary">Tài khoản &amp; Bảo mật</h1>
+        <p class="text-xs text-muted-foreground">{{ username }} • {{ email }}</p>
+      </div>
+      <a
+        href="/"
+        class="px-3 py-1.5 rounded-lg border border-border bg-white text-xs font-semibold text-foreground hover:bg-slate-50"
+      >
+        ← Quay lại
+      </a>
+    </div>
+
+    {% if let Some(err) = error %}
+    <div class="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+      {{ err }}
+    </div>
+    {% endif %}
+
+    {% if let Some(msg) = notice %}
+    <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+      {{ msg }}
+    </div>
+    {% endif %}
+
+    {% if let Some(code) = new_recovery_code %}
+    <div class="rounded-xl border border-amber-200 bg-amber-50/90 p-4 space-y-2">
+      <p class="text-xs font-semibold text-amber-900">Mã khôi phục mới (lưu lại ở nơi an toàn):</p>
+      <div class="flex items-center gap-2">
+        <code class="text-sm font-mono font-bold bg-white px-2.5 py-1.5 rounded border border-amber-200 select-all">
+          {{ code }}
+        </code>
+        <button
+          type="button"
+          data-copy-text="{{ code }}"
+          class="px-2.5 py-1.5 rounded bg-white border border-amber-300 text-xs font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
+        >
+          Sao chép
+        </button>
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Change Password -->
+    <form method="POST" action="/account/password" class="space-y-3 border-t border-border/60 pt-5">
+      <h2 class="text-sm font-bold text-foreground">Đổi mật khẩu</h2>
+      <div class="space-y-1">
+        <label for="pw-cur" class="text-xs font-medium text-muted-foreground block">Mật khẩu hiện tại</label>
+        <input
+          id="pw-cur"
+          name="current_password"
+          type="password"
+          required
+          autocomplete="current-password"
+          class="h-10 w-full rounded-md border border-input bg-slate-50/70 px-3 text-sm"
+        />
+      </div>
+      <div class="space-y-1">
+        <label for="pw-new" class="text-xs font-medium text-muted-foreground block">Mật khẩu mới (tối thiểu 6 ký tự)</label>
+        <input
+          id="pw-new"
+          name="new_password"
+          type="password"
+          minlength="6"
+          required
+          autocomplete="new-password"
+          class="h-10 w-full rounded-md border border-input bg-slate-50/70 px-3 text-sm"
+        />
+      </div>
+      <button
+        type="submit"
+        class="px-4 h-10 rounded-md bg-gradient-primary text-primary-foreground text-sm font-semibold hover:shadow-glow cursor-pointer"
+      >
+        Cập nhật mật khẩu
+      </button>
+    </form>
+
+    <!-- Recovery Code -->
+    <form method="POST" action="/account/recovery" class="space-y-3 border-t border-border/60 pt-5">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-bold text-foreground">Mã khôi phục tài khoản</h2>
+        <span class="text-xs px-2 py-0.5 rounded-full {% if has_recovery %}bg-emerald-100 text-emerald-700{% else %}bg-amber-100 text-amber-800{% endif %}">
+          {% if has_recovery %}Đã kích hoạt{% else %}Chưa tạo{% endif %}
+        </span>
+      </div>
+      <p class="text-xs text-muted-foreground">
+        Nhập mật khẩu hiện tại để tạo mới Mã khôi phục dùng khi quên mật khẩu (mã cũ sẽ bị vô hiệu hoá).
+      </p>
+      <input
+        name="current_password"
+        type="password"
+        required
+        placeholder="Nhập mật khẩu hiện tại"
+        autocomplete="current-password"
+        class="h-10 w-full rounded-md border border-input bg-slate-50/70 px-3 text-sm"
+      />
+      <button
+        type="submit"
+        class="px-4 h-10 rounded-md border border-border bg-white text-sm font-semibold text-foreground hover:bg-slate-50 cursor-pointer"
+      >
+        {% if has_recovery %}Tạo mã khôi phục mới{% else %}Tạo mã khôi phục{% endif %}
+      </button>
+    </form>
+  </div>
+</div>
+{% endblock %}

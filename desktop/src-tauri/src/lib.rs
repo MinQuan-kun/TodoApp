@@ -6,12 +6,14 @@ mod sync;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use chrono::Utc;
 use reqwest::Client;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Emitter, Manager, WindowEvent,
 };
+use tauri_plugin_notification::NotificationExt;
 
 use crate::commands::AppState;
 use crate::db::LocalDb;
@@ -27,6 +29,7 @@ fn show_main_window(app: &tauri::AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
         }))
@@ -96,21 +99,44 @@ pub fn run() {
                 })
                 .build(app)?;
 
-            // Background periodic sync loop
+            // Background periodic sync loop (every 45s)
             let app_handle = app.handle().clone();
+            let db_for_sync = db.clone();
             tauri::async_runtime::spawn(async move {
                 let mut ticker = tokio::time::interval(Duration::from_secs(45));
                 loop {
                     ticker.tick().await;
-                    let has_token = db
+                    let has_token = db_for_sync
                         .lock()
                         .ok()
                         .and_then(|g| g.get_token().ok().flatten())
                         .is_some();
                     if has_token {
-                        if let Ok(snap) = sync::sync_with_server(&db, &client).await {
+                        if let Ok(snap) = sync::sync_with_server(&db_for_sync, &client).await {
                             let _ = app_handle.emit("workspace-updated", snap);
                         }
+                    }
+                }
+            });
+
+            // Background due-date Windows notification loop (every 30s, works while minimized to Tray)
+            let app_for_notif = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let mut ticker = tokio::time::interval(Duration::from_secs(30));
+                loop {
+                    ticker.tick().await;
+                    let due_list = db
+                        .lock()
+                        .ok()
+                        .and_then(|g| g.collect_due_notifications(Utc::now()).ok())
+                        .unwrap_or_default();
+                    for item in due_list {
+                        let _ = app_for_notif
+                            .notification()
+                            .builder()
+                            .title(&item.title)
+                            .body(&item.body)
+                            .show();
                     }
                 }
             });
@@ -126,8 +152,13 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_session,
             commands::set_server_url,
+            commands::get_ai_settings,
+            commands::set_ai_settings,
             commands::login,
             commands::register,
+            commands::reset_password,
+            commands::change_password,
+            commands::regenerate_recovery,
             commands::logout,
             commands::get_snapshot,
             commands::sync_now,
@@ -136,6 +167,7 @@ pub fn run() {
             commands::delete_project,
             commands::create_task,
             commands::update_task,
+            commands::toggle_subtask,
             commands::delete_task,
             commands::chat_with_miku,
         ])

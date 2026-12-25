@@ -4,7 +4,8 @@ use askama::Template;
 use chrono::{DateTime, Utc};
 
 use crate::db::models::{
-    format_due_input_local, format_local_display, is_task_overdue, Priority, ProjectRow, TaskRow,
+    format_due_input_local, format_local_display, is_task_overdue, Priority, ProjectRow,
+    Recurrence, SubtaskItem, TaskRow,
 };
 
 #[derive(Debug, Clone)]
@@ -45,6 +46,13 @@ pub struct TaskView {
     pub project_color: Option<String>,
     pub tags: Vec<String>,
     pub tags_csv: String,
+    pub notes: String,
+    pub subtasks: Vec<SubtaskItem>,
+    pub subtasks_text: String,
+    pub subtasks_done: usize,
+    pub subtasks_total: usize,
+    pub recurrence: String,
+    pub recurrence_label: Option<String>,
     pub created_display: String,
     pub completed_display: Option<String>,
     pub anim_delay_ms: usize,
@@ -60,6 +68,17 @@ impl TaskView {
     ) -> Self {
         let tags = row.parsed_tags();
         let tags_csv = tags.join(", ");
+        let subtasks = row.parsed_subtasks();
+        let subtasks_done = subtasks.iter().filter(|s| s.done).count();
+        let subtasks_total = subtasks.len();
+        let subtasks_text = subtasks
+            .iter()
+            .map(|s| format!("{} {}", if s.done { "[x]" } else { "[ ]" }, s.title))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let rec = Recurrence::from_str_lossy(&row.recurrence);
+        let recurrence_label = (rec != Recurrence::None).then(|| rec.label().to_string());
+        let notes = row.notes;
         let is_complete = row.status == "complete";
         let prio = Priority::from_str_lossy(&row.priority);
         let due_display = row
@@ -92,6 +111,13 @@ impl TaskView {
             project_color: proj.map(|p| p.color.clone()),
             tags,
             tags_csv,
+            notes,
+            subtasks,
+            subtasks_text,
+            subtasks_done,
+            subtasks_total,
+            recurrence: rec.as_str().to_string(),
+            recurrence_label,
             created_display,
             completed_display,
             anim_delay_ms: index * 40,
@@ -144,6 +170,36 @@ pub struct LoginTemplate {
     pub show_bot: bool,
     pub email: String,
     pub error: Option<String>,
+    pub notice: Option<String>,
+}
+
+#[derive(Template)]
+#[template(path = "recovery_code.html")]
+pub struct RecoveryCodeTemplate {
+    pub show_bot: bool,
+    pub username: String,
+    pub recovery_code: String,
+}
+
+#[derive(Template)]
+#[template(path = "forgot_password.html")]
+pub struct ForgotPasswordTemplate {
+    pub show_bot: bool,
+    pub email: String,
+    pub error: Option<String>,
+    pub new_recovery_code: Option<String>,
+}
+
+#[derive(Template)]
+#[template(path = "account.html")]
+pub struct AccountTemplate {
+    pub show_bot: bool,
+    pub username: String,
+    pub email: String,
+    pub has_recovery: bool,
+    pub error: Option<String>,
+    pub notice: Option<String>,
+    pub new_recovery_code: Option<String>,
 }
 
 #[derive(Template)]

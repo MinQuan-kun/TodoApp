@@ -6,12 +6,53 @@ use worker::{
 };
 
 use crate::db::models::{
-    format_iso_utc, format_local_display, normalize_tags_list, parse_due_at_to_utc, Priority,
+    format_iso_utc, format_local_display, normalize_notes, normalize_tags_list,
+    parse_due_at_to_utc, parse_subtasks_input, Priority, Recurrence,
 };
 use crate::db::projects::{create_project, find_project_by_name};
 use crate::db::tasks::{
     create_task, delete_task, list_tasks_for_ai, update_task, NewTaskInput, UpdateTaskInput,
 };
+
+#[derive(Debug, Clone)]
+pub enum ResolvedGeminiKey {
+    Custom(String),
+    System(String),
+}
+
+impl ResolvedGeminiKey {
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Custom(k) | Self::System(k) => k.as_str(),
+        }
+    }
+
+    pub fn is_custom(&self) -> bool {
+        matches!(self, Self::Custom(_))
+    }
+}
+
+pub fn resolve_gemini_key(
+    req: &worker::Request,
+    env: &worker::Env,
+) -> std::result::Result<ResolvedGeminiKey, &'static str> {
+    if let Ok(Some(raw)) = req.headers().get("X-Gemini-Api-Key") {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            if trimmed.len() <= 256
+                && !trimmed.chars().any(char::is_whitespace)
+                && trimmed.is_ascii()
+            {
+                return Ok(ResolvedGeminiKey::Custom(trimmed.to_string()));
+            }
+            return Err("Gemini API Token cá nhân không hợp lệ (không được chứa khoảng trắng hoặc ký tự đặc biệt).");
+        }
+    }
+    match crate::config::gemini_api_key(env) {
+        Ok(k) if !k.trim().is_empty() => Ok(ResolvedGeminiKey::System(k)),
+        _ => Err("Hệ thống chưa cấu hình **GEMINI_API_KEY** và bạn chưa nhập key cá nhân! 🔑😿"),
+    }
+}
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ClientChatTurn {
@@ -69,13 +110,20 @@ pub async fn run_miku_chat(
                     .as_deref()
                     .map(|d| format!(", hạn: {}", format_local_display(d, tz_offset_minutes)))
                     .unwrap_or_default();
+                let rec = Recurrence::from_str_lossy(&t.recurrence);
+                let rec_part = if rec == Recurrence::None {
+                    String::new()
+                } else {
+                    format!(", lặp: {}", rec.label())
+                };
                 format!(
-                    "{}. {} **{}** [ưu tiên: {}{}] (id: `{}`)",
+                    "{}. {} **{}** [ưu tiên: {}{}{}] (id: `{}`)",
                     i + 1,
                     icon,
                     t.title,
                     prio,
                     due_part,
+                    rec_part,
                     t.id
                 )
             })
@@ -166,6 +214,19 @@ pub async fn run_miku_chat(
                         "tags": {
                             "type": "ARRAY",
                             "items": { "type": "STRING" }
+                        },
+                        "notes": {
+                            "type": "STRING",
+                            "description": "Ghi chú chi tiết cho công việc (tuỳ chọn)."
+                        },
+                        "subtasks": {
+                            "type": "ARRAY",
+                            "items": { "type": "STRING" },
+                            "description": "Danh sách các bước/checklist con cần làm."
+                        },
+                        "recurrence": {
+                            "type": "STRING",
+                            "enum": ["none", "daily", "weekly", "monthly"]
                         }
                     },
                     "required": ["title"]
@@ -173,7 +234,7 @@ pub async fn run_miku_chat(
             },
             {
                 "name": "update_task",
-                "description": "Cập nhật tiêu đề, trạng thái (active/complete), độ ưu tiên, hạn chót, danh mục hoặc nhãn của một công việc.",
+                "description": "Cập nhật tiêu đề, trạng thái (active/complete), độ ưu tiên, hạn chót, danh mục, nhãn, ghi chú, checklist con hoặc lặp lại.",
                 "parameters": {
                     "type": "OBJECT",
                     "properties": {
@@ -192,6 +253,15 @@ pub async fn run_miku_chat(
                         "tags": {
                             "type": "ARRAY",
                             "items": { "type": "STRING" }
+                        },
+                        "notes": { "type": "STRING" },
+                        "subtasks": {
+                            "type": "ARRAY",
+                            "items": { "type": "STRING" }
+                        },
+                        "recurrence": {
+                            "type": "STRING",
+                            "enum": ["none", "daily", "weekly", "monthly"]
                         }
                     },
                     "required": ["task_id"]
@@ -399,6 +469,22 @@ async fn execute_tool(
                 .and_then(|v| serde_json::from_value(v.clone()).ok())
                 .unwrap_or_default();
             let (_, tags_json) = normalize_tags_list(&raw_tags);
+            let notes = args
+                .get("notes")
+                .and_then(|v| v.as_str())
+                .map(normalize_notes)
+                .unwrap_or_default();
+            let subtasks_raw = args
+                .get("subtasks")
+                .and_then(|v| serde_json::from_value::<Vec<String>>(v.clone()).ok())
+                .unwrap_or_default()
+                .join("\n");
+            let (_, subtasks_json) = parse_subtasks_input(&subtasks_raw);
+            let recurrence = args
+                .get("recurrence")
+                .and_then(|v| v.as_str())
+                .map(Recurrence::from_str_lossy)
+                .unwrap_or(Recurrence::None);
             let id = crate::auth::crypto::random_uuid();
 
             match create_task(
@@ -411,6 +497,9 @@ async fn execute_tool(
                     due_at: due_at.as_deref(),
                     project_id: project_id.as_deref(),
                     tags_json: &tags_json,
+                    notes: &notes,
+                    subtasks_json: &subtasks_json,
+                    recurrence,
                     now_iso: &now_iso,
                 },
             )
@@ -448,6 +537,15 @@ async fn execute_tool(
                 .get("tags")
                 .and_then(|v| serde_json::from_value::<Vec<String>>(v.clone()).ok())
                 .map(|t| normalize_tags_list(&t).1);
+            let new_notes = args.get("notes").and_then(|v| v.as_str());
+            let new_subtasks_json = args
+                .get("subtasks")
+                .and_then(|v| serde_json::from_value::<Vec<String>>(v.clone()).ok())
+                .map(|list| parse_subtasks_input(&list.join("\n")).1);
+            let new_recurrence = args
+                .get("recurrence")
+                .and_then(|v| v.as_str())
+                .map(Recurrence::from_str_lossy);
 
             match update_task(
                 db,
@@ -462,6 +560,10 @@ async fn execute_tool(
                     update_project_id,
                     new_project_id: new_project_id.as_deref(),
                     new_tags_json: new_tags_json.as_deref(),
+                    new_notes,
+                    new_subtasks_json: new_subtasks_json.as_deref(),
+                    new_recurrence,
+                    tz_offset_minutes,
                 },
                 &now_iso,
             )

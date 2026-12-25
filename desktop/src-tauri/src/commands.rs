@@ -3,8 +3,11 @@ use std::sync::{Arc, Mutex};
 use reqwest::Client;
 use tauri::{AppHandle, Emitter, State};
 
-use crate::db::LocalDb;
-use crate::models::{ChatMessage, ChatResponse, SessionInfo, WorkspaceSnapshot};
+use crate::db::{LocalDb, TaskCreate, TaskUpdate};
+use crate::models::{
+    AiSettings, ChatMessage, ChatResponse, RegisterSessionInfo, SessionInfo, SubtaskItem,
+    WorkspaceSnapshot,
+};
 use crate::sync;
 
 pub struct AppState {
@@ -36,6 +39,22 @@ pub fn set_server_url(state: State<'_, AppState>, server_url: String) -> Result<
 }
 
 #[tauri::command]
+pub fn get_ai_settings(state: State<'_, AppState>) -> Result<AiSettings, String> {
+    let guard = state.db.lock().map_err(|_| "DB lock error".to_string())?;
+    guard.get_ai_settings()
+}
+
+#[tauri::command]
+pub fn set_ai_settings(
+    state: State<'_, AppState>,
+    mode: String,
+    custom_key: Option<String>,
+) -> Result<AiSettings, String> {
+    let guard = state.db.lock().map_err(|_| "DB lock error".to_string())?;
+    guard.set_ai_settings(&mode, custom_key)
+}
+
+#[tauri::command]
 pub async fn login(
     state: State<'_, AppState>,
     email: String,
@@ -52,7 +71,7 @@ pub async fn register(
     email: String,
     password: String,
     server_url: String,
-) -> Result<SessionInfo, String> {
+) -> Result<RegisterSessionInfo, String> {
     sync::register_remote(
         &state.db,
         &state.client,
@@ -62,6 +81,41 @@ pub async fn register(
         &server_url,
     )
     .await
+}
+
+#[tauri::command]
+pub async fn reset_password(
+    state: State<'_, AppState>,
+    email: String,
+    recovery_code: String,
+    new_password: String,
+    server_url: String,
+) -> Result<String, String> {
+    sync::reset_password_remote(
+        &state.client,
+        &email,
+        &recovery_code,
+        &new_password,
+        &server_url,
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn change_password(
+    state: State<'_, AppState>,
+    current_password: String,
+    new_password: String,
+) -> Result<(), String> {
+    sync::change_password_remote(&state.db, &state.client, &current_password, &new_password).await
+}
+
+#[tauri::command]
+pub async fn regenerate_recovery(
+    state: State<'_, AppState>,
+    current_password: String,
+) -> Result<String, String> {
+    sync::regenerate_recovery_remote(&state.db, &state.client, &current_password).await
 }
 
 #[tauri::command]
@@ -130,6 +184,7 @@ pub fn delete_project(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn create_task(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -138,10 +193,22 @@ pub fn create_task(
     due_at: Option<String>,
     project_id: Option<String>,
     tags: Vec<String>,
+    notes: String,
+    subtasks: Vec<SubtaskItem>,
+    recurrence: String,
 ) -> Result<WorkspaceSnapshot, String> {
     let snap = {
         let guard = state.db.lock().map_err(|_| "DB lock error".to_string())?;
-        guard.create_task_local(&title, &priority, due_at, project_id, &tags)?;
+        guard.create_task_local(TaskCreate {
+            title: &title,
+            priority: &priority,
+            due_at,
+            project_id,
+            tags: &tags,
+            notes: &notes,
+            subtasks: &subtasks,
+            recurrence: &recurrence,
+        })?;
         guard.get_snapshot()?
     };
     spawn_background_sync(&state, &app);
@@ -160,20 +227,44 @@ pub fn update_task(
     due_at: Option<String>,
     project_id: Option<String>,
     tags: Vec<String>,
+    notes: String,
+    subtasks: Vec<SubtaskItem>,
+    recurrence: String,
+    tz_offset_minutes: i32,
 ) -> Result<WorkspaceSnapshot, String> {
     let snap = {
         let guard = state.db.lock().map_err(|_| "DB lock error".to_string())?;
         guard.update_task_local(
             &id,
-            crate::db::TaskUpdate {
+            TaskUpdate {
                 title: &title,
                 status: &status,
                 priority: &priority,
                 due_at,
                 project_id,
                 tags: &tags,
+                notes: &notes,
+                subtasks: &subtasks,
+                recurrence: &recurrence,
+                tz_offset_minutes,
             },
         )?;
+        guard.get_snapshot()?
+    };
+    spawn_background_sync(&state, &app);
+    Ok(snap)
+}
+
+#[tauri::command]
+pub fn toggle_subtask(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    task_id: String,
+    subtask_id: String,
+) -> Result<WorkspaceSnapshot, String> {
+    let snap = {
+        let guard = state.db.lock().map_err(|_| "DB lock error".to_string())?;
+        guard.toggle_subtask_local(&task_id, &subtask_id)?;
         guard.get_snapshot()?
     };
     spawn_background_sync(&state, &app);

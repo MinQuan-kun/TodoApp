@@ -33,6 +33,26 @@ pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && bool::from(a.ct_eq(b))
 }
 
+const RECOVERY_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+pub fn format_recovery_code(bytes: &[u8; 16]) -> String {
+    let mut out = String::with_capacity(19);
+    for (idx, &b) in bytes.iter().enumerate() {
+        if idx > 0 && idx % 4 == 0 {
+            out.push('-');
+        }
+        out.push(RECOVERY_ALPHABET[(b as usize) % RECOVERY_ALPHABET.len()] as char);
+    }
+    out
+}
+
+pub fn normalize_recovery_code(raw: &str) -> String {
+    raw.chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(|c| c.to_ascii_uppercase())
+        .collect()
+}
+
 #[cfg(target_arch = "wasm32")]
 mod wasm_crypto {
     use super::*;
@@ -106,6 +126,15 @@ mod wasm_crypto {
         let derived = derive_pbkdf2(password, &salt, iterations).await?;
         Ok(constant_time_eq(&derived, &expected))
     }
+
+    pub fn generate_recovery_code() -> Result<String> {
+        let crypto = web_crypto()?;
+        let mut bytes = [0u8; 16];
+        crypto
+            .get_random_values_with_u8_array(&mut bytes)
+            .map_err(|e| Error::JsError(format!("getRandomValues failed: {e:?}")))?;
+        Ok(format_recovery_code(&bytes))
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -139,9 +168,14 @@ mod wasm_crypto {
         let digest = hasher.finalize();
         Ok(constant_time_eq(&digest, &expected))
     }
+
+    pub fn generate_recovery_code() -> Result<String> {
+        let bytes = [7u8; 16];
+        Ok(format_recovery_code(&bytes))
+    }
 }
 
-pub use wasm_crypto::{hash_password, random_uuid, verify_password};
+pub use wasm_crypto::{generate_recovery_code, hash_password, random_uuid, verify_password};
 
 #[cfg(test)]
 mod tests {
@@ -166,5 +200,16 @@ mod tests {
         assert!(constant_time_eq(b"hello", b"hello"));
         assert!(!constant_time_eq(b"hello", b"world"));
         assert!(!constant_time_eq(b"hello", b"hell"));
+    }
+
+    #[test]
+    fn recovery_code_format_and_normalize_roundtrip() {
+        let bytes = [0u8, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+        let code = format_recovery_code(&bytes);
+        assert_eq!(code.len(), 19);
+        assert_eq!(code.matches('-').count(), 3);
+        let normalized = normalize_recovery_code(&format!(" {} ", code.to_lowercase()));
+        assert_eq!(normalized.len(), 16);
+        assert!(!normalized.contains('-'));
     }
 }

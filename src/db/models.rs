@@ -1,4 +1,4 @@
-use chrono::{DateTime, Datelike, Duration, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Duration, Months, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 
 pub const PAGE_LIMIT: usize = 6;
@@ -9,6 +9,7 @@ pub struct UserRow {
     pub username: String,
     pub email: String,
     pub password_hash: String,
+    pub recovery_hash: Option<String>,
     pub created_at: String,
 }
 
@@ -30,6 +31,13 @@ pub struct ProjectRow {
     pub deleted_at: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SubtaskItem {
+    pub id: String,
+    pub title: String,
+    pub done: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TaskRow {
     pub id: String,
@@ -42,6 +50,12 @@ pub struct TaskRow {
     pub project_id: Option<String>,
     #[serde(default = "default_tags_json")]
     pub tags_json: String,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default = "default_tags_json")]
+    pub subtasks_json: String,
+    #[serde(default = "default_recurrence")]
+    pub recurrence: String,
     pub completed_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -56,9 +70,55 @@ fn default_tags_json() -> String {
     "[]".to_string()
 }
 
+fn default_recurrence() -> String {
+    "none".to_string()
+}
+
 impl TaskRow {
     pub fn parsed_tags(&self) -> Vec<String> {
         serde_json::from_str::<Vec<String>>(&self.tags_json).unwrap_or_default()
+    }
+
+    pub fn parsed_subtasks(&self) -> Vec<SubtaskItem> {
+        serde_json::from_str::<Vec<SubtaskItem>>(&self.subtasks_json).unwrap_or_default()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Recurrence {
+    #[default]
+    None,
+    Daily,
+    Weekly,
+    Monthly,
+}
+
+impl Recurrence {
+    pub fn from_str_lossy(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "daily" | "ngay" | "hằng ngày" | "hang ngay" => Self::Daily,
+            "weekly" | "tuan" | "hằng tuần" | "hang tuan" => Self::Weekly,
+            "monthly" | "thang" | "hằng tháng" | "hang thang" => Self::Monthly,
+            _ => Self::None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Daily => "daily",
+            Self::Weekly => "weekly",
+            Self::Monthly => "monthly",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::None => "Không lặp",
+            Self::Daily => "Hằng ngày",
+            Self::Weekly => "Hằng tuần",
+            Self::Monthly => "Hằng tháng",
+        }
     }
 }
 
@@ -248,6 +308,116 @@ pub fn parse_tags_input(raw: &str) -> (Vec<String>, String) {
     normalize_tags_list(&vec)
 }
 
+pub fn normalize_notes(raw: &str) -> String {
+    raw.trim().chars().take(2000).collect()
+}
+
+pub fn normalize_subtasks_list(input: &[SubtaskItem]) -> (Vec<SubtaskItem>, String) {
+    let mut result: Vec<SubtaskItem> = Vec::new();
+    for (idx, item) in input.iter().enumerate() {
+        let title: String = item.title.trim().chars().take(200).collect();
+        if title.is_empty() {
+            continue;
+        }
+        let id = if item.id.trim().is_empty() {
+            format!("st-{}", idx + 1)
+        } else {
+            item.id.trim().chars().take(64).collect()
+        };
+        result.push(SubtaskItem {
+            id,
+            title,
+            done: item.done,
+        });
+        if result.len() >= 20 {
+            break;
+        }
+    }
+    let json = serde_json::to_string(&result).unwrap_or_else(|_| "[]".to_string());
+    (result, json)
+}
+
+pub fn parse_subtasks_input(raw: &str) -> (Vec<SubtaskItem>, String) {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return (Vec::new(), "[]".to_string());
+    }
+    if trimmed.starts_with('[') {
+        if let Ok(items) = serde_json::from_str::<Vec<SubtaskItem>>(trimmed) {
+            return normalize_subtasks_list(&items);
+        }
+    }
+    let items: Vec<SubtaskItem> = trimmed
+        .lines()
+        .enumerate()
+        .filter_map(|(i, line)| {
+            let line = line.trim();
+            if line.is_empty() {
+                return None;
+            }
+            let (done, rest) = if let Some(s) = line
+                .strip_prefix("[x]")
+                .or_else(|| line.strip_prefix("[X]"))
+            {
+                (true, s.trim())
+            } else if let Some(s) = line.strip_prefix("[ ]") {
+                (false, s.trim())
+            } else if let Some(s) = line
+                .strip_prefix("- [x]")
+                .or_else(|| line.strip_prefix("- [X]"))
+            {
+                (true, s.trim())
+            } else if let Some(s) = line.strip_prefix("- [ ]") {
+                (false, s.trim())
+            } else {
+                (false, line.trim_start_matches(['-', '*', ' ']))
+            };
+            (!rest.is_empty()).then(|| SubtaskItem {
+                id: format!("st-{}", i + 1),
+                title: rest.to_string(),
+                done,
+            })
+        })
+        .collect();
+    normalize_subtasks_list(&items)
+}
+
+pub fn next_occurrence_utc(
+    current_due_at: Option<&str>,
+    recurrence: Recurrence,
+    tz_offset_minutes: i32,
+    now_utc: DateTime<Utc>,
+) -> Option<String> {
+    if recurrence == Recurrence::None {
+        return None;
+    }
+    let anchor_utc = current_due_at
+        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+        .map(|dt| dt.with_timezone(&Utc))
+        .unwrap_or(now_utc);
+
+    let clamped = tz_offset_minutes.clamp(-840, 840) as i64;
+    let offset_dur = Duration::minutes(clamped);
+    let local_naive = (anchor_utc - offset_dur).naive_utc();
+
+    let next_local = match recurrence {
+        Recurrence::Daily => local_naive + Duration::days(1),
+        Recurrence::Weekly => local_naive + Duration::days(7),
+        Recurrence::Monthly => {
+            let next_date = local_naive
+                .date()
+                .checked_add_months(Months::new(1))
+                .unwrap_or(local_naive.date() + Duration::days(30));
+            next_date.and_time(local_naive.time())
+        }
+        Recurrence::None => return None,
+    };
+
+    Some(format_iso_utc(
+        Utc.from_utc_datetime(&(next_local + offset_dur)),
+    ))
+}
+
 /// Parses either RFC3339 UTC timestamp or local HTML `datetime-local` (`YYYY-MM-DDTHH:MM`)
 /// into canonical UTC ISO-8601 (`...Z`).
 pub fn parse_due_at_to_utc(raw: Option<&str>, tz_offset_minutes: i32) -> Option<String> {
@@ -397,5 +567,36 @@ mod tests {
         let utc = parse_due_at_to_utc(Some("2026-12-26T09:30"), -420).unwrap();
         assert_eq!(utc, "2026-12-26T02:30:00.000Z");
         assert_eq!(format_due_input_local(Some(&utc), -420), "2026-12-26T09:30");
+    }
+
+    #[test]
+    fn advances_recurring_due_dates_cleanly() {
+        let jan31 = Utc.with_ymd_and_hms(2026, 1, 31, 2, 0, 0).unwrap();
+        let next_m = next_occurrence_utc(
+            Some("2026-01-31T02:00:00.000Z"),
+            Recurrence::Monthly,
+            -420,
+            jan31,
+        )
+        .unwrap();
+        assert_eq!(next_m, "2026-02-28T02:00:00.000Z");
+
+        let next_d = next_occurrence_utc(
+            Some("2026-01-31T02:00:00.000Z"),
+            Recurrence::Daily,
+            -420,
+            jan31,
+        )
+        .unwrap();
+        assert_eq!(next_d, "2026-02-01T02:00:00.000Z");
+    }
+
+    #[test]
+    fn parses_subtasks_from_lines_and_json() {
+        let (items, _) = parse_subtasks_input("- [x] Mua vé\n[ ] Đặt phòng\nChuẩn bị hành lý");
+        assert_eq!(items.len(), 3);
+        assert!(items[0].done);
+        assert!(!items[1].done);
+        assert_eq!(items[2].title, "Chuẩn bị hành lý");
     }
 }

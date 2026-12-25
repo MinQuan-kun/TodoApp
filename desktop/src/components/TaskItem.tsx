@@ -1,5 +1,14 @@
 import React from "react";
-import { CheckCircle2, Circle, Clock, Trash2 } from "lucide-react";
+import {
+  CheckCircle2,
+  CheckSquare,
+  Circle,
+  Clock,
+  FileText,
+  Repeat,
+  Square,
+  Trash2,
+} from "lucide-react";
 import type { Project, Task } from "@/types/todo";
 
 interface TaskItemProps {
@@ -8,6 +17,7 @@ interface TaskItemProps {
   selected: boolean;
   onSelect: () => void;
   onToggle: () => void;
+  onToggleSubtask: (subtaskId: string) => void;
   onDelete: () => void;
   onClickTag: (tag: string) => void;
 }
@@ -17,17 +27,27 @@ export function isOverdue(task: Task): boolean {
   return new Date(task.due_at).getTime() < Date.now();
 }
 
+const RECURRENCE_LABELS: Record<string, string> = {
+  daily: "Hằng ngày",
+  weekly: "Hằng tuần",
+  monthly: "Hằng tháng",
+};
+
 export const TaskItem: React.FC<TaskItemProps> = ({
   task,
   project,
   selected,
   onSelect,
   onToggle,
+  onToggleSubtask,
   onDelete,
   onClickTag,
 }) => {
   const complete = task.status === "complete";
   const overdue = isOverdue(task);
+  const doneSubs = task.subtasks.filter((s) => s.done).length;
+  const totalSubs = task.subtasks.length;
+  const recLabel = RECURRENCE_LABELS[task.recurrence];
 
   const stripeColor =
     task.priority === "high"
@@ -117,6 +137,26 @@ export const TaskItem: React.FC<TaskItemProps> = ({
             </span>
           )}
 
+          {recLabel && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+              <Repeat className="size-3" />
+              {recLabel}
+            </span>
+          )}
+
+          {totalSubs > 0 && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+              <CheckSquare className="size-3" />
+              {doneSubs}/{totalSubs}
+            </span>
+          )}
+
+          {task.notes && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+              <FileText className="size-3" /> Ghi chú
+            </span>
+          )}
+
           {task.tags.map((tg) => (
             <button
               key={tg}
@@ -131,6 +171,43 @@ export const TaskItem: React.FC<TaskItemProps> = ({
             </button>
           ))}
         </div>
+
+        {task.notes && (
+          <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 whitespace-pre-line">
+            {task.notes}
+          </p>
+        )}
+
+        {totalSubs > 0 && (
+          <div className="space-y-1 pt-0.5">
+            {task.subtasks.map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleSubtask(st.id);
+                }}
+                className="flex items-center gap-1.5 text-xs text-left hover:text-violet-600 dark:hover:text-violet-400 cursor-pointer"
+              >
+                {st.done ? (
+                  <CheckSquare className="size-3.5 text-emerald-500 shrink-0" />
+                ) : (
+                  <Square className="size-3.5 text-slate-400 shrink-0" />
+                )}
+                <span
+                  className={
+                    st.done
+                      ? "line-through text-slate-400 dark:text-slate-500"
+                      : "text-slate-600 dark:text-slate-300"
+                  }
+                >
+                  {st.title}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <button

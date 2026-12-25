@@ -3,14 +3,18 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use worker::{Headers, Request, Response, ResponseBuilder, Result, RouteContext};
 
-use crate::ai::gemini::{format_miku_html, run_miku_chat, ClientChatTurn, MikuChatContext};
-use crate::auth::crypto::{hash_password, random_uuid, verify_password};
+use crate::ai::gemini::{
+    format_miku_html, resolve_gemini_key, run_miku_chat, ClientChatTurn, MikuChatContext,
+};
+use crate::auth::crypto::{
+    generate_recovery_code, hash_password, normalize_recovery_code, random_uuid, verify_password,
+};
 use crate::auth::middleware::authenticate_request;
 use crate::auth::token::{parse_tz_offset, sign_session_token, SessionClaims};
-use crate::config::{gemini_api_key, gemini_model, session_secret, SESSION_TTL_SECS};
+use crate::config::{gemini_model, session_secret, SESSION_TTL_SECS};
 use crate::db::models::{
-    format_iso_utc, parse_due_at_to_utc, AuthUser, DateFilter, Priority, ProjectRow, SortMode,
-    TaskFilter, TaskRow,
+    format_iso_utc, normalize_notes, normalize_subtasks_list, parse_due_at_to_utc, AuthUser,
+    DateFilter, Priority, ProjectRow, Recurrence, SortMode, SubtaskItem, TaskFilter, TaskRow,
 };
 use crate::db::projects::{
     create_project, get_project_by_id, list_projects, list_projects_since, soft_delete_project,
@@ -20,7 +24,10 @@ use crate::db::tasks::{
     create_task, delete_task, list_tasks_filtered_api, list_tasks_since, update_task,
     upsert_task_lww, NewTaskInput, TaskQueryFilters, UpdateTaskInput,
 };
-use crate::db::users::{create_user, exists_by_email_or_username, find_user_by_email};
+use crate::db::users::{
+    create_user, exists_by_email_or_username, find_user_by_email, find_user_by_id,
+    reset_user_password_and_recovery, update_user_password, update_user_recovery_hash,
+};
 
 pub fn with_api_cors(mut resp: Response) -> Result<Response> {
     let headers = resp.headers_mut();
@@ -31,7 +38,7 @@ pub fn with_api_cors(mut resp: Response) -> Result<Response> {
     )?;
     headers.set(
         "Access-Control-Allow-Headers",
-        "Content-Type, Authorization",
+        "Content-Type, Authorization, X-Gemini-Api-Key",
     )?;
     Ok(resp)
 }
@@ -45,7 +52,7 @@ pub fn api_preflight(_req: Request, _ctx: RouteContext<()>) -> Result<Response> 
     )?;
     headers.set(
         "Access-Control-Allow-Headers",
-        "Content-Type, Authorization",
+        "Content-Type, Authorization, X-Gemini-Api-Key",
     )?;
     Ok(ResponseBuilder::new()
         .with_status(204)
@@ -109,9 +116,20 @@ pub async fn api_register(mut req: Request, ctx: RouteContext<()>) -> Result<Res
     }
 
     let password_hash = hash_password(&password).await?;
+    let recovery_code = generate_recovery_code()?;
+    let recovery_hash = hash_password(&normalize_recovery_code(&recovery_code)).await?;
     let user_id = random_uuid();
     let now_iso = format_iso_utc(Utc::now());
-    let row = create_user(&db, &user_id, &username, &email, &password_hash, &now_iso).await?;
+    let row = create_user(
+        &db,
+        &user_id,
+        &username,
+        &email,
+        &password_hash,
+        &recovery_hash,
+        &now_iso,
+    )
+    .await?;
 
     let user = AuthUser {
         id: row.id,
@@ -121,7 +139,10 @@ pub async fn api_register(mut req: Request, ctx: RouteContext<()>) -> Result<Res
     let secret = session_secret(&ctx.env)?;
     let token = issue_bearer_token(&user, &secret)?;
 
-    json_status(201, &json!({ "token": token, "user": user }))
+    json_status(
+        201,
+        &json!({ "token": token, "user": user, "recovery_code": recovery_code }),
+    )
 }
 
 pub async fn api_login(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {
@@ -162,7 +183,106 @@ pub async fn api_me(req: Request, ctx: RouteContext<()>) -> Result<Response> {
     let Some(user) = authenticate_request(&req, &ctx.env) else {
         return api_error(401, "Chưa đăng nhập hoặc token hết hạn.");
     };
-    json_status(200, &json!({ "user": user }))
+    let db = ctx.d1("DB")?;
+    let has_recovery = find_user_by_id(&db, &user.id)
+        .await?
+        .and_then(|u| u.recovery_hash)
+        .is_some();
+    json_status(200, &json!({ "user": user, "has_recovery": has_recovery }))
+}
+
+#[derive(Deserialize)]
+struct ApiChangePasswordReq {
+    current_password: String,
+    new_password: String,
+}
+
+#[derive(Deserialize)]
+struct ApiRecoveryReq {
+    current_password: String,
+}
+
+#[derive(Deserialize)]
+struct ApiResetPasswordReq {
+    email: String,
+    recovery_code: String,
+    new_password: String,
+}
+
+pub async fn api_change_password(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {
+    let Some(auth) = authenticate_request(&req, &ctx.env) else {
+        return api_error(401, "Unauthorized");
+    };
+    let Ok(body) = req.json::<ApiChangePasswordReq>().await else {
+        return api_error(400, "JSON không hợp lệ.");
+    };
+    if body.new_password.chars().count() < 6 {
+        return api_error(400, "Mật khẩu mới phải có ít nhất 6 ký tự.");
+    }
+    let db = ctx.d1("DB")?;
+    let Some(user) = find_user_by_id(&db, &auth.id).await? else {
+        return api_error(404, "Không tìm thấy tài khoản.");
+    };
+    if !verify_password(&body.current_password, &user.password_hash)
+        .await
+        .unwrap_or(false)
+    {
+        return api_error(401, "Mật khẩu hiện tại không đúng.");
+    }
+    let new_hash = hash_password(&body.new_password).await?;
+    update_user_password(&db, &auth.id, &new_hash).await?;
+    json_status(200, &json!({ "ok": true }))
+}
+
+pub async fn api_regenerate_recovery(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {
+    let Some(auth) = authenticate_request(&req, &ctx.env) else {
+        return api_error(401, "Unauthorized");
+    };
+    let Ok(body) = req.json::<ApiRecoveryReq>().await else {
+        return api_error(400, "JSON không hợp lệ.");
+    };
+    let db = ctx.d1("DB")?;
+    let Some(user) = find_user_by_id(&db, &auth.id).await? else {
+        return api_error(404, "Không tìm thấy tài khoản.");
+    };
+    if !verify_password(&body.current_password, &user.password_hash)
+        .await
+        .unwrap_or(false)
+    {
+        return api_error(401, "Mật khẩu hiện tại không đúng.");
+    }
+    let code = generate_recovery_code()?;
+    let hash = hash_password(&normalize_recovery_code(&code)).await?;
+    update_user_recovery_hash(&db, &auth.id, &hash).await?;
+    json_status(200, &json!({ "ok": true, "recovery_code": code }))
+}
+
+pub async fn api_reset_password(mut req: Request, ctx: RouteContext<()>) -> Result<Response> {
+    let Ok(body) = req.json::<ApiResetPasswordReq>().await else {
+        return api_error(400, "JSON không hợp lệ.");
+    };
+    let email = body.email.trim().to_string();
+    let normalized = normalize_recovery_code(&body.recovery_code);
+    if email.is_empty() || normalized.is_empty() {
+        return api_error(400, "Vui lòng nhập đầy đủ Email và Mã khôi phục.");
+    }
+    if body.new_password.chars().count() < 6 {
+        return api_error(400, "Mật khẩu mới phải có ít nhất 6 ký tự.");
+    }
+    let db = ctx.d1("DB")?;
+    let user_opt = find_user_by_email(&db, &email).await?;
+    let valid = match user_opt.as_ref().and_then(|u| u.recovery_hash.as_deref()) {
+        Some(rhash) => verify_password(&normalized, rhash).await.unwrap_or(false),
+        None => false,
+    };
+    let Some(user) = user_opt.filter(|_| valid) else {
+        return api_error(401, "Email hoặc Mã khôi phục không đúng.");
+    };
+    let new_pw_hash = hash_password(&body.new_password).await?;
+    let next_code = generate_recovery_code()?;
+    let next_hash = hash_password(&normalize_recovery_code(&next_code)).await?;
+    reset_user_password_and_recovery(&db, &user.id, &new_pw_hash, &next_hash).await?;
+    json_status(200, &json!({ "ok": true, "recovery_code": next_code }))
 }
 
 #[derive(Deserialize)]
@@ -258,6 +378,9 @@ struct ApiCreateTaskReq {
     due_at: Option<String>,
     project_id: Option<String>,
     tags: Option<Vec<String>>,
+    notes: Option<String>,
+    subtasks: Option<Vec<SubtaskItem>>,
+    recurrence: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -268,6 +391,10 @@ struct ApiUpdateTaskReq {
     due_at: Option<Option<String>>,
     project_id: Option<Option<String>>,
     tags: Option<Vec<String>>,
+    notes: Option<String>,
+    subtasks: Option<Vec<SubtaskItem>>,
+    recurrence: Option<String>,
+    tz_offset_minutes: Option<i32>,
 }
 
 pub async fn api_list_tasks(req: Request, ctx: RouteContext<()>) -> Result<Response> {
@@ -342,6 +469,18 @@ pub async fn api_create_task(mut req: Request, ctx: RouteContext<()>) -> Result<
     let due_at = parse_due_at_to_utc(body.due_at.as_deref(), 0);
     let tags = body.tags.unwrap_or_default();
     let (_, tags_json) = crate::db::models::normalize_tags_list(&tags);
+    let notes = body
+        .notes
+        .as_deref()
+        .map(normalize_notes)
+        .unwrap_or_default();
+    let subtasks = body.subtasks.unwrap_or_default();
+    let (_, subtasks_json) = normalize_subtasks_list(&subtasks);
+    let recurrence = body
+        .recurrence
+        .as_deref()
+        .map(Recurrence::from_str_lossy)
+        .unwrap_or(Recurrence::None);
     let id = random_uuid();
     let now_iso = format_iso_utc(Utc::now());
 
@@ -355,6 +494,9 @@ pub async fn api_create_task(mut req: Request, ctx: RouteContext<()>) -> Result<
             due_at: due_at.as_deref(),
             project_id,
             tags_json: &tags_json,
+            notes: &notes,
+            subtasks_json: &subtasks_json,
+            recurrence,
             now_iso: &now_iso,
         },
     )
@@ -396,6 +538,8 @@ pub async fn api_update_task(mut req: Request, ctx: RouteContext<()>) -> Result<
     let new_tags_json = body
         .tags
         .map(|list| crate::db::models::normalize_tags_list(&list).1);
+    let new_subtasks_json = body.subtasks.map(|list| normalize_subtasks_list(&list).1);
+    let new_recurrence = body.recurrence.as_deref().map(Recurrence::from_str_lossy);
     let now_iso = format_iso_utc(Utc::now());
 
     let Some(task) = update_task(
@@ -411,6 +555,10 @@ pub async fn api_update_task(mut req: Request, ctx: RouteContext<()>) -> Result<
             update_project_id,
             new_project_id: new_project_id.as_deref(),
             new_tags_json: new_tags_json.as_deref(),
+            new_notes: body.notes.as_deref(),
+            new_subtasks_json: new_subtasks_json.as_deref(),
+            new_recurrence,
+            tz_offset_minutes: body.tz_offset_minutes.unwrap_or(-420),
         },
         &now_iso,
     )
@@ -501,6 +649,7 @@ pub async fn api_chat(mut req: Request, ctx: RouteContext<()>) -> Result<Respons
     let Some(user) = authenticate_request(&req, &ctx.env) else {
         return api_error(401, "Unauthorized");
     };
+    let resolved_key = resolve_gemini_key(&req, &ctx.env);
     let Ok(body) = req.json::<ApiChatReq>().await else {
         return api_error(400, "JSON chat không hợp lệ.");
     };
@@ -520,10 +669,9 @@ pub async fn api_chat(mut req: Request, ctx: RouteContext<()>) -> Result<Respons
         );
     }
 
-    let api_key = match gemini_api_key(&ctx.env) {
-        Ok(k) if !k.trim().is_empty() => k,
-        _ => {
-            let msg = "Hệ thống chưa cấu hình **GEMINI_API_KEY** trên Cloudflare Worker rồi! 🔑😿";
+    let resolved = match resolved_key {
+        Ok(k) => k,
+        Err(msg) => {
             return json_status(
                 200,
                 &json!({
@@ -541,7 +689,7 @@ pub async fn api_chat(mut req: Request, ctx: RouteContext<()>) -> Result<Respons
     let chat_ctx = MikuChatContext {
         user_id: &user.id,
         username: &user.username,
-        api_key: &api_key,
+        api_key: resolved.as_str(),
         model: &model,
         tz_offset_minutes: tz_offset,
     };
@@ -557,7 +705,11 @@ pub async fn api_chat(mut req: Request, ctx: RouteContext<()>) -> Result<Respons
         ),
         Err(err) => {
             worker::console_error!("API Gemini chat error: {err}");
-            let msg = "Miku bị lỗi khi kết nối tới Gemini rồi... 🎤😿";
+            let msg = if resolved.is_custom() && err.to_string().contains("Gemini API HTTP 40") {
+                "Gemini Token cá nhân của bạn không hợp lệ hoặc hết hạn mức. Kiểm tra lại key nhé! 🔑😿"
+            } else {
+                "Miku bị lỗi khi kết nối tới Gemini rồi... 🎤😿"
+            };
             json_status(
                 200,
                 &json!({

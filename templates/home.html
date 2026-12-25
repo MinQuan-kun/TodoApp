@@ -7,17 +7,25 @@
   <div class="w-full max-w-4xl p-4 sm:p-6 mx-auto space-y-6">
     <!-- Header -->
     <header class="space-y-2 text-center relative pt-8 sm:pt-2">
-      <form method="POST" action="/logout" class="absolute top-0 right-0">
-        <button
-          type="submit"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+      <div class="absolute top-0 right-0 flex items-center gap-2">
+        <a
+          href="/account"
+          class="inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-medium text-foreground hover:bg-white/70 border border-border/60 transition-colors"
         >
-          <svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" x2="9" y1="12" y2="12" />
-          </svg>
-          Thoát
-        </button>
-      </form>
+          Tài khoản
+        </a>
+        <form method="POST" action="/logout">
+          <button
+            type="submit"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" x2="9" y1="12" y2="12" />
+            </svg>
+            Thoát
+          </button>
+        </form>
+      </div>
 
       <div class="inline-flex items-center justify-center gap-3">
         <img src="/favicon.svg?v=2" alt="TodoApp Logo" class="size-10 rounded-xl shadow-custom-md" />
@@ -60,7 +68,7 @@
           </button>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
           <select
             name="priority"
             aria-label="Độ ưu tiên"
@@ -77,6 +85,17 @@
             aria-label="Hạn chót"
             class="h-9 rounded-md border border-border bg-white/90 px-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
           />
+
+          <select
+            name="recurrence"
+            aria-label="Lặp lại"
+            class="h-9 rounded-md border border-border bg-white/90 px-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+          >
+            <option value="none" selected>Không lặp</option>
+            <option value="daily">🔁 Hằng ngày</option>
+            <option value="weekly">🔁 Hằng tuần</option>
+            <option value="monthly">🔁 Hằng tháng</option>
+          </select>
 
           <select
             id="add-task-project"
@@ -97,6 +116,26 @@
             class="h-9 rounded-md border border-border bg-white/90 px-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
           />
         </div>
+
+        <details class="text-xs text-muted-foreground">
+          <summary class="cursor-pointer select-none hover:text-primary font-medium w-fit">
+            + Thêm ghi chú chi tiết &amp; checklist con
+          </summary>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2.5">
+            <textarea
+              name="notes"
+              rows="2"
+              placeholder="Ghi chú chi tiết cho công việc..."
+              class="p-2.5 rounded-md border border-border bg-white/90 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+            ></textarea>
+            <textarea
+              name="subtasks"
+              rows="2"
+              placeholder="Checklist con (mỗi dòng 1 bước)&#10;vd: Mua tài liệu&#10;Tóm tắt chương 1"
+              class="p-2.5 rounded-md border border-border bg-white/90 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+            ></textarea>
+          </div>
+        </details>
       </form>
     </div>
 

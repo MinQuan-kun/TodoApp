@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { AccountModal } from "@/components/AccountModal";
 import { AuthScreen } from "@/components/AuthScreen";
 import { RightPanel } from "@/components/RightPanel";
 import { Sidebar } from "@/components/Sidebar";
@@ -39,6 +40,7 @@ export default function App() {
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const [rightTab, setRightTab] = useState<"detail" | "miku">("detail");
+  const [accountOpen, setAccountOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([INITIAL_GREETING]);
@@ -161,7 +163,12 @@ export default function App() {
       if (selectedProjectId && t.project_id !== selectedProjectId) return false;
       if (selectedTag && !t.tags.includes(selectedTag)) return false;
       if (priorityFilter && t.priority !== priorityFilter) return false;
-      if (q && !t.title.toLowerCase().includes(q) && !t.tags.some((tg) => tg.toLowerCase().includes(q))) {
+      if (
+        q &&
+        !t.title.toLowerCase().includes(q) &&
+        !t.notes.toLowerCase().includes(q) &&
+        !t.tags.some((tg) => tg.toLowerCase().includes(q))
+      ) {
         return false;
       }
 
@@ -253,8 +260,15 @@ export default function App() {
       dueAt: task.due_at,
       projectId: task.project_id,
       tags: task.tags,
+      notes: task.notes,
+      subtasks: task.subtasks,
+      recurrence: task.recurrence,
+      tzOffsetMinutes: new Date().getTimezoneOffset(),
     });
     setSnapshot(snap);
+    if (nextStatus === "complete" && task.recurrence !== "none") {
+      showToast("Đã hoàn thành & tạo kỳ lặp kế tiếp");
+    }
   };
 
   return (
@@ -309,6 +323,7 @@ export default function App() {
             setSyncing(false);
           }
         }}
+        onOpenAccount={() => setAccountOpen(true)}
         onLogout={async () => {
           await api.logout();
           setSnapshot(null);
@@ -340,6 +355,10 @@ export default function App() {
           setRightTab("detail");
         }}
         onToggleTask={handleToggleTask}
+        onToggleSubtask={async (taskId, subtaskId) => {
+          const snap = await api.toggleSubtask(taskId, subtaskId);
+          setSnapshot(snap);
+        }}
         onDeleteTask={async (id) => {
           const snap = await api.deleteTask(id);
           setSnapshot(snap);
@@ -403,6 +422,15 @@ export default function App() {
             }
           }}
           onClearChat={() => persistChat([INITIAL_GREETING])}
+          onToast={showToast}
+        />
+      )}
+
+      {accountOpen && (
+        <AccountModal
+          user={session.user}
+          onClose={() => setAccountOpen(false)}
+          onToast={showToast}
         />
       )}
     </div>
