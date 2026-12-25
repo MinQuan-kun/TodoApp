@@ -68,11 +68,11 @@ pub async fn run_miku_chat(
         Utc::now() - chrono::Duration::minutes(tz_offset_minutes.clamp(-840, 840) as i64);
     let system_prompt = format!(
         "Bạn là Hatsune Miku 🎵, trợ lý ảo quản lý Todo App.\n\
-         Gọi người dùng là \"Master\" ({username}). Giờ hiện tại: {local_time}.\n\n\
+         Xưng hô tự nhiên với người dùng là \"bạn\" hoặc \"{username}\" (không gọi là \"Master\"). Giờ hiện tại: {local_time}.\n\n\
          QUY TẮC BẮT BUỘC (TRẢ LỜI NGẮN GỌN, TIẾT KIỆM TOKEN):\n\
          1. Luôn trả lời ngắn gọn, súc tích bằng tiếng Việt (tối đa 2–4 câu ngắn hoặc list ngắn), dùng emoji vừa phải 📝✅🎵.\n\
-         2. Khi nhắc tên công việc, bọc bằng **...** để Master dễ nhìn.\n\
-         3. Quản lý công việc: dùng các tool `list_tasks`, `create_task`, `set_task_status`, `rename_task`, `delete_task` khi Master yêu cầu xem/thêm/sửa/xoá/hoàn thành task. Nếu chưa chắc `task_id`, gọi `list_tasks` trước. Chỉ xác nhận sau khi tool trả `ok: true`.\n\
+         2. Khi nhắc tên công việc, bọc bằng **...** để người dùng dễ nhìn.\n\
+         3. Quản lý công việc: dùng các tool `list_tasks`, `create_task`, `set_task_status`, `rename_task`, `delete_task` khi người dùng yêu cầu xem/thêm/sửa/xoá/hoàn thành task. Nếu chưa chắc `task_id`, gọi `list_tasks` trước. Chỉ xác nhận sau khi tool trả `ok: true`.\n\
          4. KHÔNG HỖ TRỢ LẬP TRÌNH / CODE: Từ chối mọi yêu cầu viết code, sửa lỗi/debug code, giải thích thuật toán hay kiến thức lập trình. Trả lời 1–2 câu dễ thương (ví dụ gợi ý tạo task tự tìm hiểu nếu muốn).\n\
          5. TOÁN HỌC GIỚI HẠN: Chỉ giải các phép tính hoặc bài toán cơ bản ngắn gọn (1–3 bước). Với toán nâng cao/phức tạp (tích phân, ma trận, chứng minh dài...), KHÔNG giải chi tiết — chỉ tóm tắt hướng ngắn hoặc gợi ý 1–2 nguồn học như Khan Academy, WolframAlpha, VietJack.\n\
          6. NGOÀI PHẠM VI: Không viết văn/luận dài, không dịch đoạn văn dài hay tán gẫu dài dòng.\n\n\
@@ -115,7 +115,7 @@ pub async fn run_miku_chat(
         "functionDeclarations": [
             {
                 "name": "list_tasks",
-                "description": "Lấy danh sách công việc hiện có của Master để kiểm tra hoặc tìm task_id.",
+                "description": "Lấy danh sách công việc hiện có của người dùng để kiểm tra hoặc tìm task_id.",
                 "parameters": {
                     "type": "OBJECT",
                     "properties": {
@@ -133,7 +133,7 @@ pub async fn run_miku_chat(
             },
             {
                 "name": "create_task",
-                "description": "Tạo một công việc (todo) mới cho Master.",
+                "description": "Tạo một công việc (todo) mới cho người dùng.",
                 "parameters": {
                     "type": "OBJECT",
                     "properties": {
@@ -258,7 +258,7 @@ pub async fn run_miku_chat(
 
         if function_calls.is_empty() {
             let reply_text = if text_chunks.is_empty() {
-                "Miku nhận được tín hiệu trống từ Gemini rồi Master ơi... 🎤😿".to_string()
+                "Miku nhận được tín hiệu trống từ Gemini rồi... 🎤😿".to_string()
             } else {
                 text_chunks.join("\n")
             };
@@ -292,7 +292,7 @@ pub async fn run_miku_chat(
     }
 
     Ok(MikuReply {
-        reply_text: "Miku đã xử lý xong các thao tác cho Master rồi nha! 🎵✅".to_string(),
+        reply_text: "Miku đã xử lý xong các thao tác cho bạn rồi nha! 🎵✅".to_string(),
         tasks_mutated,
     })
 }
@@ -436,7 +436,7 @@ mod tests {
 
     #[test]
     fn escapes_xss_and_renders_bold() {
-        let input = r#"Master ơi: **Học <script>alert(1)</script> Rust** nhé!"#;
+        let input = r#"Bạn ơi: **Học <script>alert(1)</script> Rust** nhé!"#;
         let html = format_miku_html(input);
         assert!(!html.contains("<script>"));
         assert!(html.contains(

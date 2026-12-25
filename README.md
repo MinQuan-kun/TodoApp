@@ -22,7 +22,7 @@
 - **🦀 Full-Stack Rust (SSR + HTMX):** Render HTML ngay tại Edge bằng **Askama**, cập nhật giao diện từng phần tức thì qua **HTMX** mà không cần tải bundle SPA lớn.
 - **🗄️ Cloudflare D1 (SQLite Edge):** Thay thế MongoDB + Redis bằng bảng SQL có đánh index trên `(user_id, created_at)` và `(user_id, status, created_at)` — nhất quán tức thì sau mỗi thao tác.
 - **🤖 Trợ lý ảo Miku thông minh hơn (Gemini Function Calling):**
-  - Tự động đọc danh sách và thực hiện thao tác giúp Master: *“Miku ơi, thêm giúp mình việc ôn tập Rust tối nay”*, *“Đánh dấu xong task đi chợ”*, *“Xoá task cũ giúp mình”*.
+  - Tự động đọc danh sách và thực hiện thao tác giúp người dùng: *“Miku ơi, thêm giúp mình việc ôn tập Rust tối nay”*, *“Đánh dấu xong task đi chợ”*, *“Xoá task cũ giúp mình”*.
   - Sau khi Miku cập nhật dữ liệu trong D1, danh sách công việc trên trang tự động đồng bộ lại qua `HX-Trigger`.
 - **🔐 Bảo mật & UX cải tiến:**
   - Phiên đăng nhập sử dụng `HttpOnly; SameSite=Lax` cookie ký **HMAC-SHA256** và băm mật khẩu bằng **WebCrypto PBKDF2-SHA256** (~1ms CPU trên Workers).

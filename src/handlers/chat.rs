@@ -27,7 +27,7 @@ pub async fn post_chat(mut req: Request, ctx: RouteContext<()>) -> Result<Respon
     if message.is_empty() {
         return html_response(
             &ChatMessageTemplate {
-                reply_html: "Hỏi gì đi Master ơi! 😿".to_string(),
+                reply_html: "Bạn muốn hỏi gì nè? 😿".to_string(),
             },
             200,
         );
@@ -37,7 +37,7 @@ pub async fn post_chat(mut req: Request, ctx: RouteContext<()>) -> Result<Respon
         return html_response(
             &ChatMessageTemplate {
                 reply_html: format_miku_html(
-                    "Tin nhắn dài quá Master ơi (tối đa **500 ký tự** thôi nha để tiết kiệm năng lượng cho Miku)! 📝✨",
+                    "Tin nhắn dài quá rồi (tối đa **500 ký tự** thôi nha để tiết kiệm năng lượng cho Miku)! 📝✨",
                 ),
             },
             200,
@@ -50,7 +50,7 @@ pub async fn post_chat(mut req: Request, ctx: RouteContext<()>) -> Result<Respon
             return html_response(
                 &ChatMessageTemplate {
                     reply_html: format_miku_html(
-                        "Master chưa cấu hình **GEMINI_API_KEY** trên Cloudflare Worker rồi! 🔑😿",
+                        "Hệ thống chưa cấu hình **GEMINI_API_KEY** trên Cloudflare Worker rồi! 🔑😿",
                     ),
                 },
                 200,
@@ -93,9 +93,7 @@ pub async fn post_chat(mut req: Request, ctx: RouteContext<()>) -> Result<Respon
             console_error!("Gemini chat error: {err}");
             html_response(
                 &ChatMessageTemplate {
-                    reply_html: format_miku_html(
-                        "Miku bị lỗi khi kết nối tới Gemini rồi Master ơi... 🎤😿",
-                    ),
+                    reply_html: format_miku_html("Miku bị lỗi khi kết nối tới Gemini rồi... 🎤😿"),
                 },
                 200,
             )

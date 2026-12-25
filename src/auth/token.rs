@@ -88,8 +88,8 @@ mod tests {
         let secret = b"super-secret-key";
         let claims = SessionClaims {
             sub: "user-123".into(),
-            username: "Master".into(),
-            email: "master@example.com".into(),
+            username: "MinhQuan".into(),
+            email: "user@example.com".into(),
             exp: 2_000_000_000,
         };
         let token = sign_session_token(&claims, secret).unwrap();
@@ -102,8 +102,8 @@ mod tests {
         let secret = b"super-secret-key";
         let claims = SessionClaims {
             sub: "user-123".into(),
-            username: "Master".into(),
-            email: "master@example.com".into(),
+            username: "MinhQuan".into(),
+            email: "user@example.com".into(),
             exp: 1_500_000_000,
         };
         let token = sign_session_token(&claims, secret).unwrap();
