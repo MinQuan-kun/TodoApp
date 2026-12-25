@@ -1,0 +1,78 @@
+pub mod auth;
+pub mod chat;
+pub mod tasks;
+
+use askama::Template;
+use serde::de::DeserializeOwned;
+use serde_json::{json, Map, Value};
+use worker::{Headers, Request, Response, ResponseBuilder, Result};
+
+pub fn html_response<T: Template>(tpl: &T, status: u16) -> Result<Response> {
+    let body = tpl
+        .render()
+        .map_err(|e| worker::Error::RustError(format!("Template render error: {e}")))?;
+    let headers = Headers::new();
+    headers.set("Content-Type", "text/html; charset=utf-8")?;
+    headers.set("Cache-Control", "no-store")?;
+    Ok(ResponseBuilder::new()
+        .with_status(status)
+        .with_headers(headers)
+        .fixed(body.into_bytes()))
+}
+
+pub fn redirect_to(path: &str, set_cookie: Option<&str>) -> Result<Response> {
+    let headers = Headers::new();
+    headers.set("Location", path)?;
+    headers.set("Cache-Control", "no-store")?;
+    if let Some(cookie) = set_cookie {
+        headers.append("Set-Cookie", cookie)?;
+    }
+    Ok(ResponseBuilder::new()
+        .with_status(302)
+        .with_headers(headers)
+        .empty())
+}
+
+pub fn redirect_or_htmx_login(req: &Request) -> Result<Response> {
+    let is_htmx = req
+        .headers()
+        .get("HX-Request")
+        .ok()
+        .flatten()
+        .map(|v| v == "true")
+        .unwrap_or(false);
+
+    if is_htmx {
+        let headers = Headers::new();
+        headers.set("HX-Redirect", "/login")?;
+        Ok(ResponseBuilder::new()
+            .with_status(401)
+            .with_headers(headers)
+            .empty())
+    } else {
+        redirect_to("/login", None)
+    }
+}
+
+pub async fn parse_form_body<T: DeserializeOwned>(req: &mut Request) -> Result<T> {
+    let raw = req.text().await?;
+    serde_urlencoded::from_str(&raw)
+        .map_err(|e| worker::Error::RustError(format!("Invalid form body: {e}")))
+}
+
+pub fn build_hx_trigger(toast: Option<(&str, &str)>, tasks_changed: bool) -> String {
+    let mut map = Map::new();
+    if tasks_changed {
+        map.insert("tasksChanged".to_string(), Value::Bool(true));
+    }
+    if let Some((message, kind)) = toast {
+        map.insert(
+            "showToast".to_string(),
+            json!({
+                "message": message,
+                "type": kind,
+            }),
+        );
+    }
+    Value::Object(map).to_string()
+}

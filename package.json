@@ -1,0 +1,19 @@
+{
+  "name": "todoapp-rust",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Full-stack Rust TodoApp with Miku AI on Cloudflare Workers + D1",
+  "scripts": {
+    "build:css": "npx @tailwindcss/cli -i ./src/styles/app.css -o ./public/css/app.css --minify && node -e \"require('fs').copyFileSync('node_modules/htmx.org/dist/htmx.min.js', 'public/js/htmx.min.js')\"",
+    "dev": "npm run build:css && npx wrangler dev",
+    "deploy": "npx wrangler deploy",
+    "db:migrate:local": "npx wrangler d1 migrations apply todoapp-db --local",
+    "db:migrate:remote": "npx wrangler d1 migrations apply todoapp-db --remote"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "htmx.org": "^2.0.11",
+    "tailwindcss": "^4.3.5",
+    "wrangler": "^4.100.0"
+  }
+}

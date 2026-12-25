@@ -1,0 +1,180 @@
+<div
+  id="task-workspace"
+  class="space-y-6"
+  hx-get="/tasks/partial"
+  hx-trigger="tasksChanged from:body"
+  hx-include="#ws-filter, #ws-date, #ws-page"
+  hx-swap="outerHTML"
+>
+  <input type="hidden" id="ws-filter" name="filter" value="{{ filter }}" />
+  <input type="hidden" id="ws-date" name="date" value="{{ date_filter }}" />
+  <input type="hidden" id="ws-page" name="page" value="{{ page }}" />
+
+  <!-- Stats & Filters -->
+  <div class="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+    <div class="flex gap-3 flex-wrap">
+      <span class="inline-flex items-center rounded-full border border-info/20 bg-white/60 px-3 py-1 text-xs font-medium text-accent-foreground">
+        {{ active_count }} đang làm
+      </span>
+      <span class="inline-flex items-center rounded-full border border-success/20 bg-white/60 px-3 py-1 text-xs font-medium text-success">
+        {{ complete_count }} hoàn thành
+      </span>
+    </div>
+
+    <div class="flex flex-wrap gap-2">
+      <button
+        type="button"
+        hx-get="/tasks/partial?filter=all&date={{ date_filter }}&page=1"
+        hx-target="#task-workspace"
+        hx-swap="outerHTML"
+        class="inline-flex items-center gap-1.5 h-8 rounded-md px-3 text-sm font-medium capitalize transition-all cursor-pointer {% if filter == "all" %}bg-gradient-primary text-primary-foreground shadow-sm{% else %}hover:bg-accent hover:text-accent-foreground{% endif %}"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" /></svg>
+        tất cả
+      </button>
+
+      <button
+        type="button"
+        hx-get="/tasks/partial?filter=active&date={{ date_filter }}&page=1"
+        hx-target="#task-workspace"
+        hx-swap="outerHTML"
+        class="inline-flex items-center gap-1.5 h-8 rounded-md px-3 text-sm font-medium capitalize transition-all cursor-pointer {% if filter == "active" %}bg-gradient-primary text-primary-foreground shadow-sm{% else %}hover:bg-accent hover:text-accent-foreground{% endif %}"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" /></svg>
+        đang làm
+      </button>
+
+      <button
+        type="button"
+        hx-get="/tasks/partial?filter=completed&date={{ date_filter }}&page=1"
+        hx-target="#task-workspace"
+        hx-swap="outerHTML"
+        class="inline-flex items-center gap-1.5 h-8 rounded-md px-3 text-sm font-medium capitalize transition-all cursor-pointer {% if filter == "completed" %}bg-gradient-primary text-primary-foreground shadow-sm{% else %}hover:bg-accent hover:text-accent-foreground{% endif %}"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" /></svg>
+        hoàn thành
+      </button>
+    </div>
+  </div>
+
+  <!-- Task List -->
+  {% if tasks.is_empty() %}
+  <div class="p-8 text-center rounded-xl border border-border/50 bg-gradient-card shadow-custom-md">
+    <div class="space-y-3">
+      <svg xmlns="http://www.w3.org/2000/svg" class="mx-auto size-12 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" />
+      </svg>
+      <div>
+        <h3 class="font-medium text-foreground">
+          {% if filter == "active" %}
+            Không có tasks đang làm
+          {% else if filter == "completed" %}
+            Không có tasks đã hoàn thành
+          {% else %}
+            Không có tasks nào
+          {% endif %}
+        </h3>
+        <p class="text-sm text-muted-foreground mt-1">
+          {% if filter == "all" %}
+            Thêm nhiệm vụ mới hoặc nhờ Miku tạo giúp để bắt đầu!
+          {% else if filter == "active" %}
+            Chuyển sang "Tất cả" để xem nhiệm vụ đang làm.
+          {% else %}
+            Chuyển sang "Tất cả" để xem nhiệm vụ đã hoàn thành.
+          {% endif %}
+        </p>
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <div class="space-y-3">
+    {% for task in tasks %}
+      {% include "partials/task_card.html" %}
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <!-- Pagination & DateTimeFilter -->
+  <div class="flex flex-col items-center justify-between gap-4 sm:flex-row">
+    {% if total_pages > 1 %}
+    <nav aria-label="Phân trang công việc" class="flex items-center justify-center gap-1">
+      <button
+        type="button"
+        {% if page > 1 %}
+        hx-get="/tasks/partial?filter={{ filter }}&date={{ date_filter }}&page={{ page - 1 }}"
+        hx-target="#task-workspace"
+        hx-swap="outerHTML"
+        {% else %}
+        disabled
+        {% endif %}
+        class="inline-flex items-center gap-1 px-2.5 h-8 rounded-md text-sm font-medium bg-white/70 border border-border/60 hover:bg-accent disabled:opacity-50 disabled:pointer-events-none cursor-pointer"
+      >
+        ‹ Trước
+      </button>
+
+      {% for item in page_items %}
+        {% match item %}
+          {% when PageItem::Ellipsis %}
+            <span class="px-2 text-sm text-muted-foreground">…</span>
+          {% when PageItem::Number with (p) %}
+            <button
+              type="button"
+              hx-get="/tasks/partial?filter={{ filter }}&date={{ date_filter }}&page={{ p }}"
+              hx-target="#task-workspace"
+              hx-swap="outerHTML"
+              class="size-8 rounded-md text-sm font-medium transition-colors cursor-pointer {% if *p == page %}bg-gradient-primary text-primary-foreground shadow-sm{% else %}bg-white/70 border border-border/60 hover:bg-accent{% endif %}"
+            >
+              {{ p }}
+            </button>
+        {% endmatch %}
+      {% endfor %}
+
+      <button
+        type="button"
+        {% if page < total_pages %}
+        hx-get="/tasks/partial?filter={{ filter }}&date={{ date_filter }}&page={{ page + 1 }}"
+        hx-target="#task-workspace"
+        hx-swap="outerHTML"
+        {% else %}
+        disabled
+        {% endif %}
+        class="inline-flex items-center gap-1 px-2.5 h-8 rounded-md text-sm font-medium bg-white/70 border border-border/60 hover:bg-accent disabled:opacity-50 disabled:pointer-events-none cursor-pointer"
+      >
+        Sau ›
+      </button>
+    </nav>
+    {% else %}
+    <div></div>
+    {% endif %}
+
+    <div class="flex items-center gap-2">
+      <label for="date-filter-select" class="sr-only">Lọc theo thời gian</label>
+      <select
+        id="date-filter-select"
+        name="date"
+        hx-get="/tasks/partial?filter={{ filter }}&page=1"
+        hx-target="#task-workspace"
+        hx-swap="outerHTML"
+        class="h-10 rounded-md border border-border bg-white/85 px-3 text-sm font-medium text-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-ring/50 cursor-pointer"
+      >
+        <option value="today" {% if date_filter == "today" %}selected{% endif %}>Hôm nay</option>
+        <option value="week" {% if date_filter == "week" %}selected{% endif %}>Tuần này</option>
+        <option value="month" {% if date_filter == "month" %}selected{% endif %}>Tháng này</option>
+        <option value="all" {% if date_filter == "all" %}selected{% endif %}>Tất cả</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  {% if active_count + complete_count > 0 %}
+  <div class="text-center pt-1">
+    <p class="text-sm text-muted-foreground">
+      {% if complete_count > 0 %}
+        🎉 Tuyệt vời! Bạn đã hoàn thành {{ complete_count }} việc{% if active_count > 0 %}, còn {{ active_count }} việc nữa thôi. Cố lên!{% endif %}
+      {% else %}
+        🚀 Bạn có {{ active_count }} việc cần hoàn thành. Hãy bắt đầu ngay!
+      {% endif %}
+    </p>
+  </div>
+  {% endif %}
+</div>

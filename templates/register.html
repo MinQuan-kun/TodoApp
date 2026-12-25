@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+
+{% block title %}Đăng Ký - TodoApp{% endblock %}
+
+{% block content %}
+<div class="min-h-screen w-full flex items-center justify-center px-4 py-8">
+  <div class="max-w-md w-full bg-card text-card-foreground rounded-xl border border-border/50 p-6 sm:p-8 shadow-custom-lg animate-fade-in">
+    <div class="text-center space-y-2 mb-6">
+      <h1 class="text-3xl text-primary font-extrabold">Đăng Ký Tài Khoản</h1>
+      <p class="text-muted-foreground text-sm">
+        Tạo tài khoản cá nhân để quản lý Todo List.
+      </p>
+    </div>
+
+    {% if let Some(err) = error %}
+    <div class="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+      {{ err }}
+    </div>
+    {% endif %}
+
+    <form method="POST" action="/register" class="space-y-4">
+      <div class="space-y-1.5">
+        <label for="username" class="text-sm font-medium block">Tên người dùng</label>
+        <div class="relative">
+          <input
+            id="username"
+            name="username"
+            type="text"
+            value="{{ username }}"
+            placeholder="Tên của Master"
+            required
+            autocomplete="username"
+            class="h-10 w-full rounded-md border border-input bg-slate-50/70 pl-10 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring/50 focus:border-primary/50"
+          />
+          <svg xmlns="http://www.w3.org/2000/svg" class="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
+          </svg>
+        </div>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="email" class="text-sm font-medium block">Email</label>
+        <div class="relative">
+          <input
+            id="email"
+            name="email"
+            type="email"
+            value="{{ email }}"
+            placeholder="Email của Master"
+            required
+            autocomplete="email"
+            class="h-10 w-full rounded-md border border-input bg-slate-50/70 pl-10 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring/50 focus:border-primary/50"
+          />
+          <svg xmlns="http://www.w3.org/2000/svg" class="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect width="20" height="16" x="2" y="4" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+          </svg>
+        </div>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="password" class="text-sm font-medium block">Mật khẩu (ít nhất 6 ký tự)</label>
+        <div class="relative">
+          <input
+            id="password"
+            name="password"
+            type="password"
+            minlength="6"
+            placeholder="••••••••"
+            required
+            autocomplete="new-password"
+            class="h-10 w-full rounded-md border border-input bg-slate-50/70 pl-10 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring/50 focus:border-primary/50"
+          />
+          <svg xmlns="http://www.w3.org/2000/svg" class="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="16" r="1" /><rect x="3" y="10" width="18" height="12" rx="2" /><path d="M7 10V7a5 5 0 0 1 10 0v3" />
+          </svg>
+        </div>
+      </div>
+
+      <button
+        type="submit"
+        class="w-full h-11 rounded-md bg-gradient-primary text-primary-foreground font-medium text-sm hover:shadow-glow hover:scale-[1.01] active:scale-95 transition-all cursor-pointer"
+      >
+        Đăng Ký
+      </button>
+    </form>
+
+    <p class="mt-5 text-center text-sm text-muted-foreground">
+      Đã có tài khoản?
+      <a href="/login" class="text-primary hover:underline font-semibold">Đăng nhập ngay</a>
+    </p>
+  </div>
+</div>
+{% endblock %}

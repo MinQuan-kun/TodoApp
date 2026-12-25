@@ -1,0 +1,10 @@
+node_modules/
+target/
+build/
+.wrangler/
+.dev.vars
+.env
+public/css/app.css
+public/js/htmx.min.js
+.vscode/
+*.log

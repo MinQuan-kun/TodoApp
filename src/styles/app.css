@@ -1,0 +1,101 @@
+@import "tailwindcss";
+@source "../../templates/**/*.html";
+@source "../../public/js/*.js";
+
+@theme {
+  --color-background: hsl(240 10% 98%);
+  --color-foreground: hsl(215 28% 27%);
+  --color-card: hsl(0 0% 100%);
+  --color-card-foreground: hsl(215 28% 27%);
+  --color-primary: hsl(258 89% 65%);
+  --color-primary-light: hsl(255 92% 76%);
+  --color-primary-dark: hsl(263 69% 50%);
+  --color-primary-foreground: hsl(0 0% 100%);
+  --color-secondary: hsl(240 5% 96%);
+  --color-secondary-foreground: hsl(240 6% 10%);
+  --color-muted: hsl(240 5% 96%);
+  --color-muted-foreground: hsl(215 18% 47%);
+  --color-accent: hsl(204 94% 94%);
+  --color-accent-foreground: hsl(204 100% 40%);
+  --color-destructive: hsl(0 85% 60%);
+  --color-destructive-foreground: hsl(0 0% 98%);
+  --color-success: hsl(142 76% 36%);
+  --color-success-foreground: hsl(0 0% 98%);
+  --color-info: hsl(226 100% 63%);
+  --color-border: hsl(214 32% 91%);
+  --color-input: hsl(210 40% 96%);
+  --color-ring: hsl(258 89% 65%);
+}
+
+@layer utilities {
+  .bg-gradient-primary {
+    background-image: linear-gradient(135deg, hsl(255 92% 76%) 0%, hsl(263 69% 50%) 100%);
+  }
+
+  .bg-gradient-card {
+    background-image: linear-gradient(135deg, hsl(0 0% 100%) 0%, hsl(240 10% 99%) 100%);
+  }
+
+  .shadow-custom-sm {
+    box-shadow: 0 1px 2px 0 hsl(218 36% 18% / 0.05);
+  }
+
+  .shadow-custom-md {
+    box-shadow: 0 4px 6px -1px hsl(218 36% 18% / 0.1), 0 2px 4px -2px hsl(218 36% 18% / 0.1);
+  }
+
+  .shadow-custom-lg {
+    box-shadow: 0 10px 15px -3px hsl(218 36% 18% / 0.1), 0 4px 6px -4px hsl(218 36% 18% / 0.1);
+  }
+
+  .shadow-glow {
+    box-shadow: 0 0 20px hsl(258 89% 65% / 0.3);
+  }
+
+  .animate-fade-in {
+    animation: fade-in 0.35s ease-out both;
+  }
+
+  .animate-slide-up {
+    animation: slide-up 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* HTMX loading indicator helpers */
+.htmx-indicator {
+  display: none;
+}
+.htmx-request .htmx-indicator,
+.htmx-request.htmx-indicator {
+  display: inline-flex;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(20, 184, 166, 0.35);
+  border-radius: 9999px;
+}

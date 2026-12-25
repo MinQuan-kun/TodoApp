@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+
+{% block title %}TodoApp - Quản lý công việc{% endblock %}
+
+{% block content %}
+<div class="container pt-8 pb-24 mx-auto px-4">
+  <div class="w-full max-w-2xl p-4 sm:p-6 mx-auto space-y-6">
+    <!-- Header -->
+    <header class="space-y-2 text-center relative pt-8 sm:pt-2">
+      <form method="POST" action="/logout" class="absolute top-0 right-0">
+        <button
+          type="submit"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" x2="9" y1="12" y2="12" />
+          </svg>
+          Thoát
+        </button>
+      </form>
+
+      <h1 class="text-4xl font-bold text-transparent bg-gradient-primary bg-clip-text">
+        To-Do App
+      </h1>
+      <p class="text-muted-foreground">
+        Chào mừng, {{ username }}!
+      </p>
+    </header>
+
+    <!-- Add Task Form -->
+    <div class="p-6 rounded-xl border-0 bg-gradient-card shadow-custom-lg">
+      <form
+        id="add-task-form"
+        hx-post="/tasks"
+        hx-target="#task-workspace"
+        hx-swap="outerHTML"
+        hx-include="#ws-filter, #ws-date"
+        class="flex flex-col gap-3 sm:flex-row"
+      >
+        <input
+          id="new-task-title"
+          name="title"
+          type="text"
+          required
+          placeholder="Thêm việc làm?"
+          class="h-12 px-4 rounded-md text-base bg-slate-50 sm:flex-1 border border-border/50 focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+        />
+        <button
+          type="submit"
+          class="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-md bg-gradient-primary text-primary-foreground font-medium text-sm hover:shadow-glow hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12h14" /><path d="M12 5v14" />
+          </svg>
+          Thêm
+        </button>
+      </form>
+    </div>
+
+    <!-- Interactive Workspace Partial -->
+    {% include "partials/task_workspace.html" %}
+  </div>
+</div>
+{% endblock %}

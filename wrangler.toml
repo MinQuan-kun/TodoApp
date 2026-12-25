@@ -1,0 +1,21 @@
+name = "todoapp-rust"
+main = "build/index.js"
+compatibility_date = "2026-06-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "none"
+
+[build]
+command = "npm run build:css && worker-build --release"
+watch_dir = ["src", "templates"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "todoapp-db"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[vars]
+GEMINI_MODEL = "gemini-2.5-flash"
