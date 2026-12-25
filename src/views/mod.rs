@@ -1,6 +1,11 @@
-use askama::Template;
+use std::collections::HashMap;
 
-use crate::db::models::{format_local_display, TaskRow};
+use askama::Template;
+use chrono::{DateTime, Utc};
+
+use crate::db::models::{
+    format_due_input_local, format_local_display, is_task_overdue, Priority, ProjectRow, TaskRow,
+};
 
 #[derive(Debug, Clone)]
 pub enum PageItem {
@@ -9,30 +14,87 @@ pub enum PageItem {
 }
 
 #[derive(Debug, Clone)]
+pub struct ProjectView {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+}
+
+impl From<ProjectRow> for ProjectView {
+    fn from(row: ProjectRow) -> Self {
+        Self {
+            id: row.id,
+            name: row.name,
+            color: row.color,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
 pub struct TaskView {
     pub id: String,
     pub title: String,
     pub is_complete: bool,
+    pub priority: String,
+    pub priority_label: String,
+    pub due_display: Option<String>,
+    pub due_input: String,
+    pub is_overdue: bool,
+    pub project_id: String,
+    pub project_name: Option<String>,
+    pub project_color: Option<String>,
+    pub tags: Vec<String>,
+    pub tags_csv: String,
     pub created_display: String,
     pub completed_display: Option<String>,
     pub anim_delay_ms: usize,
 }
 
 impl TaskView {
-    pub fn from_row(row: TaskRow, index: usize, tz_offset_minutes: i32) -> Self {
+    pub fn from_row(
+        row: TaskRow,
+        index: usize,
+        tz_offset_minutes: i32,
+        now_utc: DateTime<Utc>,
+        projects_by_id: &HashMap<String, ProjectView>,
+    ) -> Self {
+        let tags = row.parsed_tags();
+        let tags_csv = tags.join(", ");
         let is_complete = row.status == "complete";
+        let prio = Priority::from_str_lossy(&row.priority);
+        let due_display = row
+            .due_at
+            .as_deref()
+            .map(|d| format_local_display(d, tz_offset_minutes));
+        let due_input = format_due_input_local(row.due_at.as_deref(), tz_offset_minutes);
+        let is_overdue = is_task_overdue(row.due_at.as_deref(), &row.status, now_utc);
+        let proj = row
+            .project_id
+            .as_deref()
+            .and_then(|pid| projects_by_id.get(pid));
         let created_display = format_local_display(&row.created_at, tz_offset_minutes);
         let completed_display = row
             .completed_at
             .as_deref()
             .map(|c| format_local_display(c, tz_offset_minutes));
+
         Self {
             id: row.id,
             title: row.title,
             is_complete,
+            priority: prio.as_str().to_string(),
+            priority_label: prio.label().to_string(),
+            due_display,
+            due_input,
+            is_overdue,
+            project_id: row.project_id.unwrap_or_default(),
+            project_name: proj.map(|p| p.name.clone()),
+            project_color: proj.map(|p| p.color.clone()),
+            tags,
+            tags_csv,
             created_display,
             completed_display,
-            anim_delay_ms: index * 50,
+            anim_delay_ms: index * 40,
         }
     }
 }
@@ -94,11 +156,19 @@ pub struct HomeTemplate {
     pub username: String,
     pub filter: String,
     pub date_filter: String,
+    pub priority_filter: String,
+    pub project_filter: String,
+    pub tag_filter: String,
+    pub search_query: String,
+    pub sort_mode: String,
     pub page: usize,
     pub total_pages: usize,
     pub page_items: Vec<PageItem>,
     pub active_count: usize,
     pub complete_count: usize,
+    pub overdue_count: usize,
+    pub projects: Vec<ProjectView>,
+    pub all_tags: Vec<String>,
     pub tasks: Vec<TaskView>,
 }
 
@@ -107,11 +177,19 @@ pub struct HomeTemplate {
 pub struct TaskWorkspaceTemplate {
     pub filter: String,
     pub date_filter: String,
+    pub priority_filter: String,
+    pub project_filter: String,
+    pub tag_filter: String,
+    pub search_query: String,
+    pub sort_mode: String,
     pub page: usize,
     pub total_pages: usize,
     pub page_items: Vec<PageItem>,
     pub active_count: usize,
     pub complete_count: usize,
+    pub overdue_count: usize,
+    pub projects: Vec<ProjectView>,
+    pub all_tags: Vec<String>,
     pub tasks: Vec<TaskView>,
 }
 

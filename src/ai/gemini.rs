@@ -5,8 +5,13 @@ use worker::{
     wasm_bindgen::JsValue, D1Database, Fetch, Headers, Method, Request, RequestInit, Result,
 };
 
-use crate::db::models::format_iso_utc;
-use crate::db::tasks::{create_task, delete_task, list_tasks_for_ai, update_task};
+use crate::db::models::{
+    format_iso_utc, format_local_display, normalize_tags_list, parse_due_at_to_utc, Priority,
+};
+use crate::db::projects::{create_project, find_project_by_name};
+use crate::db::tasks::{
+    create_task, delete_task, list_tasks_for_ai, update_task, NewTaskInput, UpdateTaskInput,
+};
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ClientChatTurn {
@@ -58,7 +63,21 @@ pub async fn run_miku_chat(
             .enumerate()
             .map(|(i, t)| {
                 let icon = if t.status == "complete" { "✅" } else { "⏳" };
-                format!("{}. {} **{}** (id: `{}`)", i + 1, icon, t.title, t.id)
+                let prio = Priority::from_str_lossy(&t.priority).label();
+                let due_part = t
+                    .due_at
+                    .as_deref()
+                    .map(|d| format!(", hạn: {}", format_local_display(d, tz_offset_minutes)))
+                    .unwrap_or_default();
+                format!(
+                    "{}. {} **{}** [ưu tiên: {}{}] (id: `{}`)",
+                    i + 1,
+                    icon,
+                    t.title,
+                    prio,
+                    due_part,
+                    t.id
+                )
             })
             .collect::<Vec<_>>()
             .join("\n")
@@ -72,7 +91,7 @@ pub async fn run_miku_chat(
          QUY TẮC BẮT BUỘC (TRẢ LỜI NGẮN GỌN, TIẾT KIỆM TOKEN):\n\
          1. Luôn trả lời ngắn gọn, súc tích bằng tiếng Việt (tối đa 2–4 câu ngắn hoặc list ngắn), dùng emoji vừa phải 📝✅🎵.\n\
          2. Khi nhắc tên công việc, bọc bằng **...** để người dùng dễ nhìn.\n\
-         3. Quản lý công việc: dùng các tool `list_tasks`, `create_task`, `set_task_status`, `rename_task`, `delete_task` khi người dùng yêu cầu xem/thêm/sửa/xoá/hoàn thành task. Nếu chưa chắc `task_id`, gọi `list_tasks` trước. Chỉ xác nhận sau khi tool trả `ok: true`.\n\
+         3. Quản lý công việc: dùng các tool `list_tasks`, `create_task`, `update_task`, `delete_task` khi người dùng yêu cầu xem/thêm/sửa/xoá/hoàn thành hoặc đặt ưu tiên, hạn chót, danh mục, nhãn. Nếu chưa chắc `task_id`, gọi `list_tasks` trước. Chỉ xác nhận sau khi tool trả `ok: true`.\n\
          4. KHÔNG HỖ TRỢ LẬP TRÌNH / CODE: Từ chối mọi yêu cầu viết code, sửa lỗi/debug code, giải thích thuật toán hay kiến thức lập trình. Trả lời 1–2 câu dễ thương (ví dụ gợi ý tạo task tự tìm hiểu nếu muốn).\n\
          5. TOÁN HỌC GIỚI HẠN: Chỉ giải các phép tính hoặc bài toán cơ bản ngắn gọn (1–3 bước). Với toán nâng cao/phức tạp (tích phân, ma trận, chứng minh dài...), KHÔNG giải chi tiết — chỉ tóm tắt hướng ngắn hoặc gợi ý 1–2 nguồn học như Khan Academy, WolframAlpha, VietJack.\n\
          6. NGOÀI PHẠM VI: Không viết văn/luận dài, không dịch đoạn văn dài hay tán gẫu dài dòng.\n\n\
@@ -96,7 +115,6 @@ pub async fn run_miku_chat(
             continue;
         }
         let role = if turn.role == "user" { "user" } else { "model" };
-        // Ensure conversation starts with a user turn as required by Gemini API
         if contents.is_empty() && role != "user" {
             continue;
         }
@@ -121,60 +139,67 @@ pub async fn run_miku_chat(
                     "properties": {
                         "status": {
                             "type": "STRING",
-                            "enum": ["all", "active", "complete"],
-                            "description": "Lọc theo trạng thái công việc"
+                            "enum": ["all", "active", "complete"]
                         },
                         "limit": {
-                            "type": "INTEGER",
-                            "description": "Số lượng tối đa (1-50, mặc định 25)"
+                            "type": "INTEGER"
                         }
                     }
                 }
             },
             {
                 "name": "create_task",
-                "description": "Tạo một công việc (todo) mới cho người dùng.",
+                "description": "Tạo một công việc (todo) mới cho người dùng, có thể kèm độ ưu tiên, hạn chót, danh mục và nhãn.",
                 "parameters": {
                     "type": "OBJECT",
                     "properties": {
-                        "title": {
+                        "title": { "type": "STRING" },
+                        "priority": {
                             "type": "STRING",
-                            "description": "Nội dung công việc cần làm"
+                            "enum": ["low", "medium", "high"]
+                        },
+                        "due_at": {
+                            "type": "STRING",
+                            "description": "Ngày giờ đến hạn theo giờ địa phương YYYY-MM-DDTHH:MM hoặc YYYY-MM-DD"
+                        },
+                        "project_name": { "type": "STRING" },
+                        "tags": {
+                            "type": "ARRAY",
+                            "items": { "type": "STRING" }
                         }
                     },
                     "required": ["title"]
                 }
             },
             {
-                "name": "set_task_status",
-                "description": "Đánh dấu công việc đã hoàn thành (complete) hoặc đang làm (active).",
+                "name": "update_task",
+                "description": "Cập nhật tiêu đề, trạng thái (active/complete), độ ưu tiên, hạn chót, danh mục hoặc nhãn của một công việc.",
                 "parameters": {
                     "type": "OBJECT",
                     "properties": {
                         "task_id": { "type": "STRING" },
+                        "title": { "type": "STRING" },
                         "status": {
                             "type": "STRING",
                             "enum": ["active", "complete"]
+                        },
+                        "priority": {
+                            "type": "STRING",
+                            "enum": ["low", "medium", "high"]
+                        },
+                        "due_at": { "type": "STRING" },
+                        "project_name": { "type": "STRING" },
+                        "tags": {
+                            "type": "ARRAY",
+                            "items": { "type": "STRING" }
                         }
                     },
-                    "required": ["task_id", "status"]
-                }
-            },
-            {
-                "name": "rename_task",
-                "description": "Đổi tên/nội dung của một công việc.",
-                "parameters": {
-                    "type": "OBJECT",
-                    "properties": {
-                        "task_id": { "type": "STRING" },
-                        "title": { "type": "STRING" }
-                    },
-                    "required": ["task_id", "title"]
+                    "required": ["task_id"]
                 }
             },
             {
                 "name": "delete_task",
-                "description": "Xoá hẳn một công việc theo task_id.",
+                "description": "Xoá một công việc theo task_id.",
                 "parameters": {
                     "type": "OBJECT",
                     "properties": {
@@ -273,7 +298,8 @@ pub async fn run_miku_chat(
 
         let mut response_parts: Vec<Value> = Vec::new();
         for (fn_name, args) in function_calls {
-            let (fn_result, did_mutate) = execute_tool(db, user_id, &fn_name, &args).await;
+            let (fn_result, did_mutate) =
+                execute_tool(db, user_id, tz_offset_minutes, &fn_name, &args).await;
             if did_mutate {
                 tasks_mutated = true;
             }
@@ -297,7 +323,33 @@ pub async fn run_miku_chat(
     })
 }
 
-async fn execute_tool(db: &D1Database, user_id: &str, name: &str, args: &Value) -> (Value, bool) {
+async fn resolve_or_create_project_id(
+    db: &D1Database,
+    user_id: &str,
+    project_name: Option<&str>,
+    now_iso: &str,
+) -> Option<String> {
+    let name = project_name?.trim();
+    if name.is_empty() {
+        return None;
+    }
+    if let Ok(Some(existing)) = find_project_by_name(db, user_id, name).await {
+        return Some(existing.id);
+    }
+    let id = crate::auth::crypto::random_uuid();
+    create_project(db, &id, user_id, name, None, now_iso)
+        .await
+        .ok()
+        .map(|p| p.id)
+}
+
+async fn execute_tool(
+    db: &D1Database,
+    user_id: &str,
+    tz_offset_minutes: i32,
+    name: &str,
+    args: &Value,
+) -> (Value, bool) {
     let now_iso = format_iso_utc(Utc::now());
 
     match name {
@@ -326,41 +378,95 @@ async fn execute_tool(db: &D1Database, user_id: &str, name: &str, args: &Value) 
                     false,
                 );
             }
+            let priority = args
+                .get("priority")
+                .and_then(|p| p.as_str())
+                .map(Priority::from_str_lossy)
+                .unwrap_or(Priority::Medium);
+            let due_at = parse_due_at_to_utc(
+                args.get("due_at").and_then(|d| d.as_str()),
+                tz_offset_minutes,
+            );
+            let project_id = resolve_or_create_project_id(
+                db,
+                user_id,
+                args.get("project_name").and_then(|p| p.as_str()),
+                &now_iso,
+            )
+            .await;
+            let raw_tags: Vec<String> = args
+                .get("tags")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default();
+            let (_, tags_json) = normalize_tags_list(&raw_tags);
             let id = crate::auth::crypto::random_uuid();
-            match create_task(db, &id, user_id, title, &now_iso).await {
+
+            match create_task(
+                db,
+                &NewTaskInput {
+                    id: &id,
+                    user_id,
+                    title,
+                    priority,
+                    due_at: due_at.as_deref(),
+                    project_id: project_id.as_deref(),
+                    tags_json: &tags_json,
+                    now_iso: &now_iso,
+                },
+            )
+            .await
+            {
                 Ok(task) => (json!({ "ok": true, "task": task }), true),
                 Err(e) => (json!({ "ok": false, "error": e.to_string() }), false),
             }
         }
-        "set_task_status" => {
+        "update_task" => {
             let task_id = args.get("task_id").and_then(|v| v.as_str()).unwrap_or("");
-            let status = args.get("status").and_then(|v| v.as_str()).unwrap_or("");
-            if task_id.is_empty() || (status != "active" && status != "complete") {
-                return (
-                    json!({ "ok": false, "error": "Invalid task_id or status" }),
-                    false,
-                );
+            if task_id.is_empty() {
+                return (json!({ "ok": false, "error": "Invalid task_id" }), false);
             }
-            match update_task(db, task_id, user_id, None, Some(status), &now_iso).await {
-                Ok(Some(task)) => (json!({ "ok": true, "task": task }), true),
-                Ok(None) => (json!({ "ok": false, "error": "Task not found" }), false),
-                Err(e) => (json!({ "ok": false, "error": e.to_string() }), false),
-            }
-        }
-        "rename_task" => {
-            let task_id = args.get("task_id").and_then(|v| v.as_str()).unwrap_or("");
-            let title = args
-                .get("title")
-                .and_then(|v| v.as_str())
-                .map(str::trim)
-                .unwrap_or("");
-            if task_id.is_empty() || title.is_empty() {
-                return (
-                    json!({ "ok": false, "error": "Invalid task_id or empty title" }),
-                    false,
-                );
-            }
-            match update_task(db, task_id, user_id, Some(title), None, &now_iso).await {
+            let new_title = args.get("title").and_then(|v| v.as_str());
+            let new_status = args.get("status").and_then(|v| v.as_str());
+            let new_priority =
+                Priority::from_optional(args.get("priority").and_then(|v| v.as_str()));
+            let due_str = args.get("due_at").and_then(|v| v.as_str());
+            let (update_due_at, new_due_at) = match due_str {
+                Some("") => (true, None),
+                Some(s) => (true, parse_due_at_to_utc(Some(s), tz_offset_minutes)),
+                None => (false, None),
+            };
+            let proj_arg = args.get("project_name").and_then(|v| v.as_str());
+            let (update_project_id, new_project_id) = match proj_arg {
+                Some("") => (true, None),
+                Some(name) => (
+                    true,
+                    resolve_or_create_project_id(db, user_id, Some(name), &now_iso).await,
+                ),
+                None => (false, None),
+            };
+            let new_tags_json = args
+                .get("tags")
+                .and_then(|v| serde_json::from_value::<Vec<String>>(v.clone()).ok())
+                .map(|t| normalize_tags_list(&t).1);
+
+            match update_task(
+                db,
+                task_id,
+                user_id,
+                &UpdateTaskInput {
+                    new_title,
+                    new_status,
+                    new_priority,
+                    update_due_at,
+                    new_due_at: new_due_at.as_deref(),
+                    update_project_id,
+                    new_project_id: new_project_id.as_deref(),
+                    new_tags_json: new_tags_json.as_deref(),
+                },
+                &now_iso,
+            )
+            .await
+            {
                 Ok(Some(task)) => (json!({ "ok": true, "task": task }), true),
                 Ok(None) => (json!({ "ok": false, "error": "Task not found" }), false),
                 Err(e) => (json!({ "ok": false, "error": e.to_string() }), false),
@@ -371,7 +477,7 @@ async fn execute_tool(db: &D1Database, user_id: &str, name: &str, args: &Value) 
             if task_id.is_empty() {
                 return (json!({ "ok": false, "error": "Invalid task_id" }), false);
             }
-            match delete_task(db, task_id, user_id).await {
+            match delete_task(db, task_id, user_id, &now_iso).await {
                 Ok(Some(task)) => (json!({ "ok": true, "deleted_title": task.title }), true),
                 Ok(None) => (json!({ "ok": false, "error": "Task not found" }), false),
                 Err(e) => (json!({ "ok": false, "error": e.to_string() }), false),

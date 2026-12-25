@@ -1,7 +1,7 @@
-use chrono::{DateTime, Datelike, Duration, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Duration, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 
-pub const PAGE_LIMIT: usize = 4;
+pub const PAGE_LIMIT: usize = 6;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UserRow {
@@ -20,14 +20,115 @@ pub struct AuthUser {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectRow {
+    pub id: String,
+    pub user_id: String,
+    pub name: String,
+    pub color: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub deleted_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TaskRow {
     pub id: String,
     pub user_id: String,
     pub title: String,
     pub status: String,
+    #[serde(default = "default_priority")]
+    pub priority: String,
+    pub due_at: Option<String>,
+    pub project_id: Option<String>,
+    #[serde(default = "default_tags_json")]
+    pub tags_json: String,
     pub completed_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+    pub deleted_at: Option<String>,
+}
+
+fn default_priority() -> String {
+    "medium".to_string()
+}
+
+fn default_tags_json() -> String {
+    "[]".to_string()
+}
+
+impl TaskRow {
+    pub fn parsed_tags(&self) -> Vec<String> {
+        serde_json::from_str::<Vec<String>>(&self.tags_json).unwrap_or_default()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Priority {
+    High,
+    #[default]
+    Medium,
+    Low,
+}
+
+impl Priority {
+    pub fn from_str_lossy(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "high" | "cao" => Self::High,
+            "low" | "thap" | "thấp" => Self::Low,
+            _ => Self::Medium,
+        }
+    }
+
+    pub fn from_optional(s: Option<&str>) -> Option<Self> {
+        let val = s?.trim().to_ascii_lowercase();
+        match val.as_str() {
+            "high" | "cao" => Some(Self::High),
+            "medium" | "tb" | "trung binh" | "trung bình" => Some(Self::Medium),
+            "low" | "thap" | "thấp" => Some(Self::Low),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::High => "high",
+            Self::Medium => "medium",
+            Self::Low => "low",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::High => "Cao",
+            Self::Medium => "Trung bình",
+            Self::Low => "Thấp",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SortMode {
+    Newest,
+    Due,
+    Priority,
+}
+
+impl SortMode {
+    pub fn from_str_lossy(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "due" => Self::Due,
+            "priority" => Self::Priority,
+            _ => Self::Newest,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Newest => "newest",
+            Self::Due => "due",
+            Self::Priority => "priority",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,6 +161,8 @@ pub enum DateFilter {
     Today,
     Week,
     Month,
+    Overdue,
+    Upcoming,
     All,
 }
 
@@ -68,6 +171,8 @@ impl DateFilter {
         match s.trim().to_ascii_lowercase().as_str() {
             "week" => Self::Week,
             "month" => Self::Month,
+            "overdue" => Self::Overdue,
+            "upcoming" => Self::Upcoming,
             "all" => Self::All,
             _ => Self::Today,
         }
@@ -78,6 +183,8 @@ impl DateFilter {
             Self::Today => "today",
             Self::Week => "week",
             Self::Month => "month",
+            Self::Overdue => "overdue",
+            Self::Upcoming => "upcoming",
             Self::All => "all",
         }
     }
@@ -87,27 +194,132 @@ impl DateFilter {
             Self::Today => "Hôm nay",
             Self::Week => "Tuần này",
             Self::Month => "Tháng này",
+            Self::Overdue => "Quá hạn",
+            Self::Upcoming => "Sắp tới",
             Self::All => "Tất cả",
         }
     }
 }
 
-/// Computes the inclusive UTC start timestamp (ISO-8601 `...Z`) for the given date filter
-/// using JavaScript's `Date.getTimezoneOffset()` convention (`UTC - local` in minutes, e.g. `-420` for GMT+7).
+pub fn normalize_project_color(raw: Option<&str>) -> String {
+    let candidate = raw.unwrap_or("#8b5cf6").trim();
+    if candidate.len() == 7
+        && candidate.starts_with('#')
+        && candidate[1..].chars().all(|c| c.is_ascii_hexdigit())
+    {
+        candidate.to_ascii_lowercase()
+    } else {
+        "#8b5cf6".to_string()
+    }
+}
+
+pub fn normalize_tags_list(input: &[String]) -> (Vec<String>, String) {
+    let mut result: Vec<String> = Vec::new();
+    for item in input {
+        for piece in item.split(',') {
+            let cleaned = piece.trim().trim_start_matches('#').trim();
+            if cleaned.is_empty() {
+                continue;
+            }
+            let truncated: String = cleaned.chars().take(24).collect();
+            if !result.iter().any(|t| t.eq_ignore_ascii_case(&truncated)) {
+                result.push(truncated);
+                if result.len() >= 8 {
+                    break;
+                }
+            }
+        }
+        if result.len() >= 8 {
+            break;
+        }
+    }
+    let json = serde_json::to_string(&result).unwrap_or_else(|_| "[]".to_string());
+    (result, json)
+}
+
+pub fn parse_tags_input(raw: &str) -> (Vec<String>, String) {
+    let trimmed = raw.trim();
+    if trimmed.starts_with('[') {
+        if let Ok(vec) = serde_json::from_str::<Vec<String>>(trimmed) {
+            return normalize_tags_list(&vec);
+        }
+    }
+    let vec = vec![trimmed.to_string()];
+    normalize_tags_list(&vec)
+}
+
+/// Parses either RFC3339 UTC timestamp or local HTML `datetime-local` (`YYYY-MM-DDTHH:MM`)
+/// into canonical UTC ISO-8601 (`...Z`).
+pub fn parse_due_at_to_utc(raw: Option<&str>, tz_offset_minutes: i32) -> Option<String> {
+    let trimmed = raw?.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    if let Ok(dt) = DateTime::parse_from_rfc3339(trimmed) {
+        return Some(format_iso_utc(dt.with_timezone(&Utc)));
+    }
+
+    let clamped = tz_offset_minutes.clamp(-840, 840) as i64;
+    let offset_dur = Duration::minutes(clamped);
+
+    for fmt in ["%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M"] {
+        if let Ok(naive) = NaiveDateTime::parse_from_str(trimmed, fmt) {
+            let utc_naive = naive + offset_dur;
+            return Some(format_iso_utc(Utc.from_utc_datetime(&utc_naive)));
+        }
+    }
+
+    if let Ok(date) = chrono::NaiveDate::parse_from_str(trimmed, "%Y-%m-%d") {
+        let local_end = date.and_time(NaiveTime::from_hms_opt(23, 59, 0)?);
+        let utc_naive = local_end + offset_dur;
+        return Some(format_iso_utc(Utc.from_utc_datetime(&utc_naive)));
+    }
+
+    None
+}
+
+pub fn format_due_input_local(iso_utc: Option<&str>, tz_offset_minutes: i32) -> String {
+    let Some(raw) = iso_utc else {
+        return String::new();
+    };
+    let clamped = tz_offset_minutes.clamp(-840, 840) as i64;
+    match DateTime::parse_from_rfc3339(raw) {
+        Ok(dt) => {
+            let local = dt.with_timezone(&Utc) - Duration::minutes(clamped);
+            local.format("%Y-%m-%dT%H:%M").to_string()
+        }
+        Err(_) => String::new(),
+    }
+}
+
+pub fn is_task_overdue(due_at: Option<&str>, status: &str, now_utc: DateTime<Utc>) -> bool {
+    if status == "complete" {
+        return false;
+    }
+    let Some(raw) = due_at else {
+        return false;
+    };
+    DateTime::parse_from_rfc3339(raw)
+        .map(|dt| dt.with_timezone(&Utc) < now_utc)
+        .unwrap_or(false)
+}
+
+/// Computes the inclusive UTC start timestamp (ISO-8601 `...Z`) for created_at-based filters
+/// (`Today`, `Week`, `Month`) using JavaScript's `Date.getTimezoneOffset()` convention (`UTC - local`).
 pub fn date_filter_start_iso(
     filter: DateFilter,
     now_utc: DateTime<Utc>,
     tz_offset_minutes: i32,
 ) -> Option<String> {
-    if filter == DateFilter::All {
-        return None;
+    match filter {
+        DateFilter::All | DateFilter::Overdue | DateFilter::Upcoming => return None,
+        DateFilter::Today | DateFilter::Week | DateFilter::Month => {}
     }
 
-    // Clamp to valid timezone offset range (-14h to +14h)
     let clamped_offset = tz_offset_minutes.clamp(-840, 840) as i64;
     let offset_dur = Duration::minutes(clamped_offset);
 
-    // local = utc - tz_offset (since JS tz_offset = utc - local)
     let local_dt = (now_utc - offset_dur).naive_utc();
     let local_date = local_dt.date();
 
@@ -118,7 +330,7 @@ pub fn date_filter_start_iso(
             local_date - Duration::days(days_from_monday)
         }
         DateFilter::Month => local_date.with_day(1).unwrap_or(local_date),
-        DateFilter::All => return None,
+        DateFilter::All | DateFilter::Overdue | DateFilter::Upcoming => return None,
     };
 
     let start_local_dt = start_local_date.and_time(NaiveTime::MIN);
@@ -148,16 +360,13 @@ mod tests {
 
     #[test]
     fn today_start_in_gmt_plus_7() {
-        // 2026-12-25 18:00:00 UTC == 2026-12-26 01:00:00 GMT+7
         let now = Utc.with_ymd_and_hms(2026, 12, 25, 18, 0, 0).unwrap();
         let start = date_filter_start_iso(DateFilter::Today, now, -420).unwrap();
-        // Local midnight 2026-12-26 00:00:00 GMT+7 == 2026-12-25 17:00:00 UTC
         assert_eq!(start, "2026-12-25T17:00:00.000Z");
     }
 
     #[test]
     fn week_start_monday_in_gmt_plus_7() {
-        // 2026-12-25 is Friday; Monday is 2026-12-21
         let now = Utc.with_ymd_and_hms(2026, 12, 25, 10, 0, 0).unwrap();
         let start = date_filter_start_iso(DateFilter::Week, now, -420).unwrap();
         assert_eq!(start, "2026-12-20T17:00:00.000Z");
@@ -174,5 +383,19 @@ mod tests {
     fn all_filter_returns_none() {
         let now = Utc.with_ymd_and_hms(2026, 12, 25, 10, 0, 0).unwrap();
         assert!(date_filter_start_iso(DateFilter::All, now, -420).is_none());
+    }
+
+    #[test]
+    fn parses_tags_and_dedups_cleanly() {
+        let (tags, json) = parse_tags_input(" #work, Urgent , work, , study ");
+        assert_eq!(tags, vec!["work", "Urgent", "study"]);
+        assert_eq!(json, r#"["work","Urgent","study"]"#);
+    }
+
+    #[test]
+    fn parses_local_datetime_to_utc() {
+        let utc = parse_due_at_to_utc(Some("2026-12-26T09:30"), -420).unwrap();
+        assert_eq!(utc, "2026-12-26T02:30:00.000Z");
+        assert_eq!(format_due_input_local(Some(&utc), -420), "2026-12-26T09:30");
     }
 }

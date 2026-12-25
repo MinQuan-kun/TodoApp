@@ -34,12 +34,27 @@
     }
   });
 
-  // Clear add-task input after successful HTMX POST
+  // Clear add-task inputs after successful HTMX POST & sync project options after swaps
   document.body.addEventListener("htmx:afterRequest", function (evt) {
     const elt = evt.detail.elt;
     if (elt && elt.id === "add-task-form" && evt.detail.successful) {
       const input = document.getElementById("new-task-title");
       if (input) input.value = "";
+      const dueInput = elt.querySelector('input[name="due_at"]');
+      if (dueInput) dueInput.value = "";
+      const tagsInput = elt.querySelector('input[name="tags"]');
+      if (tagsInput) tagsInput.value = "";
+    }
+  });
+
+  document.body.addEventListener("htmx:afterSwap", function () {
+    const targetSelect = document.getElementById("add-task-project");
+    const syncSource = document.getElementById("ws-projects-sync");
+    const activeProject = document.getElementById("ws-project");
+    if (targetSelect && syncSource) {
+      const prev = activeProject ? activeProject.value : targetSelect.value;
+      targetSelect.innerHTML = syncSource.innerHTML;
+      if (prev) targetSelect.value = prev;
     }
   });
 
@@ -66,10 +81,11 @@
       const card = cancelBtn.closest("[data-task-card]");
       if (!card) return;
       const titleEl = card.querySelector("[data-task-title]");
+      const titleP = titleEl && titleEl.querySelector("p");
       const form = card.querySelector("[data-task-edit-form]");
       const input = form && form.querySelector('input[name="title"]');
       if (titleEl && form && input) {
-        input.value = titleEl.textContent.trim();
+        if (titleP) input.value = titleP.textContent.trim();
         form.classList.add("hidden");
         titleEl.classList.remove("hidden");
       }

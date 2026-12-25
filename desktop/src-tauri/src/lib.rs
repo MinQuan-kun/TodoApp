@@ -1,0 +1,144 @@
+mod commands;
+mod db;
+mod models;
+mod sync;
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use reqwest::Client;
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    Emitter, Manager, WindowEvent,
+};
+
+use crate::commands::AppState;
+use crate::db::LocalDb;
+
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main_window(app);
+        }))
+        .setup(|app| {
+            let app_dir = app
+                .path()
+                .app_data_dir()
+                .expect("failed to resolve app data dir");
+            let db_path = app_dir.join("todoapp.db");
+            let local_db = LocalDb::open(&db_path).expect("failed to open SQLite database");
+            let db = Arc::new(Mutex::new(local_db));
+            let client = Client::builder()
+                .timeout(Duration::from_secs(20))
+                .build()
+                .expect("failed to build HTTP client");
+
+            app.manage(AppState {
+                db: db.clone(),
+                client: client.clone(),
+            });
+
+            // Build Windows System Tray menu
+            let show_item = MenuItem::with_id(app, "show", "Mở TodoApp", true, None::<&str>)?;
+            let sync_item = MenuItem::with_id(app, "sync", "Đồng bộ ngay", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Thoát hẳn", true, None::<&str>)?;
+            let tray_menu = Menu::with_items(app, &[&show_item, &sync_item, &quit_item])?;
+
+            let tray_icon = app
+                .default_window_icon()
+                .cloned()
+                .expect("missing default window icon");
+
+            let db_for_menu = db.clone();
+            let client_for_menu = client.clone();
+
+            TrayIconBuilder::with_id("main-tray")
+                .icon(tray_icon)
+                .tooltip("TodoApp Desktop")
+                .menu(&tray_menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(move |app, event| match event.id.as_ref() {
+                    "show" => show_main_window(app),
+                    "sync" => {
+                        let db_c = db_for_menu.clone();
+                        let client_c = client_for_menu.clone();
+                        let app_c = app.clone();
+                        tauri::async_runtime::spawn(async move {
+                            if let Ok(snap) = sync::sync_with_server(&db_c, &client_c).await {
+                                let _ = app_c.emit("workspace-updated", snap);
+                            }
+                        });
+                    }
+                    "quit" => {
+                        app.exit(0);
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        show_main_window(tray.app_handle());
+                    }
+                })
+                .build(app)?;
+
+            // Background periodic sync loop
+            let app_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let mut ticker = tokio::time::interval(Duration::from_secs(45));
+                loop {
+                    ticker.tick().await;
+                    let has_token = db
+                        .lock()
+                        .ok()
+                        .and_then(|g| g.get_token().ok().flatten())
+                        .is_some();
+                    if has_token {
+                        if let Ok(snap) = sync::sync_with_server(&db, &client).await {
+                            let _ = app_handle.emit("workspace-updated", snap);
+                        }
+                    }
+                }
+            });
+
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_session,
+            commands::set_server_url,
+            commands::login,
+            commands::register,
+            commands::logout,
+            commands::get_snapshot,
+            commands::sync_now,
+            commands::create_project,
+            commands::update_project,
+            commands::delete_project,
+            commands::create_task,
+            commands::update_task,
+            commands::delete_task,
+            commands::chat_with_miku,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running TodoApp Desktop");
+}

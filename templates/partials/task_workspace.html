@@ -1,58 +1,209 @@
 <div
   id="task-workspace"
-  class="space-y-6"
+  class="space-y-5"
   hx-get="/tasks/partial"
   hx-trigger="tasksChanged from:body"
-  hx-include="#ws-filter, #ws-date, #ws-page"
+  hx-include="#ws-filter, #ws-date, #ws-priority, #ws-project, #ws-tag, #ws-q, #ws-sort, #ws-page"
   hx-disinherit="hx-include"
   hx-swap="outerHTML"
 >
   <input type="hidden" id="ws-filter" name="filter" value="{{ filter }}" />
   <input type="hidden" id="ws-date" name="date" value="{{ date_filter }}" />
+  <input type="hidden" id="ws-priority" name="priority_filter" value="{{ priority_filter }}" />
+  <input type="hidden" id="ws-project" name="project" value="{{ project_filter }}" />
+  <input type="hidden" id="ws-tag" name="tag" value="{{ tag_filter }}" />
+  <input type="hidden" id="ws-q" name="q" value="{{ search_query }}" />
+  <input type="hidden" id="ws-sort" name="sort" value="{{ sort_mode }}" />
   <input type="hidden" id="ws-page" name="page" value="{{ page }}" />
+  <select id="ws-projects-sync" class="hidden" aria-hidden="true">
+    <option value="">Không có danh mục</option>
+    {% for proj in projects %}
+      <option value="{{ proj.id }}">{{ proj.name }}</option>
+    {% endfor %}
+  </select>
 
-  <!-- Stats & Filters -->
-  <div class="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-    <div class="flex gap-3 flex-wrap">
-      <span class="inline-flex items-center rounded-full border border-info/20 bg-white/60 px-3 py-1 text-xs font-medium text-accent-foreground">
-        {{ active_count }} đang làm
-      </span>
-      <span class="inline-flex items-center rounded-full border border-success/20 bg-white/60 px-3 py-1 text-xs font-medium text-success">
-        {{ complete_count }} hoàn thành
-      </span>
+  <!-- Search + Filters Toolbar -->
+  <div class="p-4 rounded-xl bg-white/75 backdrop-blur border border-border/50 shadow-custom-sm space-y-3">
+    <div class="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+      <div class="relative flex-1">
+        <input
+          type="search"
+          name="q"
+          value="{{ search_query }}"
+          placeholder="Tìm kiếm công việc..."
+          hx-get="/tasks/partial?filter={{ filter }}&date={{ date_filter }}&priority={{ priority_filter }}&project={{ project_filter }}&tag={{ tag_filter }}&sort={{ sort_mode }}&page=1"
+          hx-trigger="input changed delay:350ms, search"
+          hx-target="#task-workspace"
+          hx-swap="outerHTML"
+          class="h-9 w-full rounded-md border border-border bg-white pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
+        />
+        <svg xmlns="http://www.w3.org/2000/svg" class="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" />
+        </svg>
+      </div>
+
+      <select
+        name="priority"
+        aria-label="Lọc theo độ ưu tiên"
+        hx-get="/tasks/partial?filter={{ filter }}&date={{ date_filter }}&project={{ project_filter }}&tag={{ tag_filter }}&q={{ search_query }}&sort={{ sort_mode }}&page=1"
+        hx-target="#task-workspace"
+        hx-swap="outerHTML"
+        class="h-9 rounded-md border border-border bg-white px-2.5 text-xs font-medium text-foreground cursor-pointer"
+      >
+        <option value="" {% if priority_filter == "" %}selected{% endif %}>Mọi ưu tiên</option>
+        <option value="high" {% if priority_filter == "high" %}selected{% endif %}>Ưu tiên: Cao</option>
+        <option value="medium" {% if priority_filter == "medium" %}selected{% endif %}>Ưu tiên: Trung bình</option>
+        <option value="low" {% if priority_filter == "low" %}selected{% endif %}>Ưu tiên: Thấp</option>
+      </select>
+
+      <select
+        name="sort"
+        aria-label="Sắp xếp"
+        hx-get="/tasks/partial?filter={{ filter }}&date={{ date_filter }}&priority={{ priority_filter }}&project={{ project_filter }}&tag={{ tag_filter }}&q={{ search_query }}&page=1"
+        hx-target="#task-workspace"
+        hx-swap="outerHTML"
+        class="h-9 rounded-md border border-border bg-white px-2.5 text-xs font-medium text-foreground cursor-pointer"
+      >
+        <option value="newest" {% if sort_mode == "newest" %}selected{% endif %}>Sắp xếp: Mới nhất</option>
+        <option value="due" {% if sort_mode == "due" %}selected{% endif %}>Sắp xếp: Hạn chót</option>
+        <option value="priority" {% if sort_mode == "priority" %}selected{% endif %}>Sắp xếp: Ưu tiên</option>
+      </select>
     </div>
 
-    <div class="flex flex-wrap gap-2">
+    <!-- Projects & Quick Create Project -->
+    <div class="flex flex-wrap items-center gap-2 pt-1">
       <button
         type="button"
-        hx-get="/tasks/partial?filter=all&date={{ date_filter }}&page=1"
+        hx-get="/tasks/partial?filter={{ filter }}&date={{ date_filter }}&priority={{ priority_filter }}&project=&tag={{ tag_filter }}&q={{ search_query }}&sort={{ sort_mode }}&page=1"
+        hx-target="#task-workspace"
+        hx-swap="outerHTML"
+        class="px-2.5 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer {% if project_filter == "" %}bg-primary text-white border-primary{% else %}bg-white border-border text-foreground hover:bg-muted{% endif %}"
+      >
+        Tất cả danh mục
+      </button>
+
+      {% for proj in projects %}
+      <div class="inline-flex items-center rounded-full border text-xs font-medium overflow-hidden {% if project_filter == proj.id %}bg-primary text-white border-primary{% else %}bg-white border-border text-foreground{% endif %}">
+        <button
+          type="button"
+          hx-get="/tasks/partial?filter={{ filter }}&date={{ date_filter }}&priority={{ priority_filter }}&project={{ proj.id }}&tag={{ tag_filter }}&q={{ search_query }}&sort={{ sort_mode }}&page=1"
+          hx-target="#task-workspace"
+          hx-swap="outerHTML"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 cursor-pointer hover:opacity-85"
+        >
+          <span class="size-2 rounded-full inline-block" style="background-color: {{ proj.color }};"></span>
+          {{ proj.name }}
+        </button>
+        <button
+          type="button"
+          aria-label="Xoá danh mục"
+          hx-delete="/projects/{{ proj.id }}?filter={{ filter }}&date={{ date_filter }}&priority={{ priority_filter }}&project={{ project_filter }}&tag={{ tag_filter }}&q={{ search_query }}&sort={{ sort_mode }}&page=1"
+          hx-target="#task-workspace"
+          hx-swap="outerHTML"
+          class="px-1.5 py-1 text-[10px] opacity-65 hover:opacity-100 cursor-pointer"
+        >
+          ✕
+        </button>
+      </div>
+      {% endfor %}
+
+      <form
+        hx-post="/projects"
+        hx-target="#task-workspace"
+        hx-swap="outerHTML"
+        hx-include="#ws-filter, #ws-date, #ws-tag, #ws-q, #ws-sort"
+        class="inline-flex items-center gap-1 ml-auto"
+      >
+        <input
+          type="text"
+          name="name"
+          placeholder="+ Danh mục mới"
+          required
+          class="h-7 w-28 sm:w-32 rounded-full border border-border bg-white px-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-primary/20"
+        />
+        <input type="color" name="color" value="#8b5cf6" title="Màu danh mục" class="size-7 rounded-full border border-border bg-white p-0.5 cursor-pointer" />
+        <button
+          type="submit"
+          class="h-7 px-2.5 rounded-full bg-secondary hover:bg-accent text-xs font-medium cursor-pointer"
+        >
+          Lưu
+        </button>
+      </form>
+    </div>
+
+    {% if !all_tags.is_empty() %}
+    <div class="flex flex-wrap items-center gap-1.5">
+      <span class="text-[11px] text-muted-foreground mr-1">Nhãn:</span>
+      {% if tag_filter != "" %}
+      <button
+        type="button"
+        hx-get="/tasks/partial?filter={{ filter }}&date={{ date_filter }}&priority={{ priority_filter }}&project={{ project_filter }}&tag=&q={{ search_query }}&sort={{ sort_mode }}&page=1"
+        hx-target="#task-workspace"
+        hx-swap="outerHTML"
+        class="px-2 py-0.5 rounded-md text-[11px] bg-destructive/10 text-destructive cursor-pointer"
+      >
+        Xoá lọc #{{ tag_filter }} ✕
+      </button>
+      {% endif %}
+      {% for t in all_tags %}
+      <button
+        type="button"
+        hx-get="/tasks/partial?filter={{ filter }}&date={{ date_filter }}&priority={{ priority_filter }}&project={{ project_filter }}&tag={{ t }}&q={{ search_query }}&sort={{ sort_mode }}&page=1"
+        hx-target="#task-workspace"
+        hx-swap="outerHTML"
+        class="px-2 py-0.5 rounded-md text-[11px] border transition-colors cursor-pointer {% if tag_filter == *t %}bg-teal-500 text-white border-teal-500{% else %}bg-white border-border text-muted-foreground hover:text-foreground{% endif %}"
+      >
+        #{{ t }}
+      </button>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Stats & Status Tabs -->
+  <div class="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+    <div class="flex gap-2.5 flex-wrap">
+      <span class="inline-flex items-center rounded-full border border-info/20 bg-white/70 px-3 py-1 text-xs font-medium text-accent-foreground">
+        {{ active_count }} đang làm
+      </span>
+      <span class="inline-flex items-center rounded-full border border-success/20 bg-white/70 px-3 py-1 text-xs font-medium text-success">
+        {{ complete_count }} hoàn thành
+      </span>
+      {% if overdue_count > 0 %}
+      <span class="inline-flex items-center rounded-full border border-destructive/30 bg-red-50 px-3 py-1 text-xs font-medium text-destructive">
+        {{ overdue_count }} quá hạn
+      </span>
+      {% endif %}
+    </div>
+
+    <div class="flex flex-wrap gap-1.5">
+      <button
+        type="button"
+        hx-get="/tasks/partial?filter=all&date={{ date_filter }}&priority={{ priority_filter }}&project={{ project_filter }}&tag={{ tag_filter }}&q={{ search_query }}&sort={{ sort_mode }}&page=1"
         hx-target="#task-workspace"
         hx-swap="outerHTML"
         class="inline-flex items-center gap-1.5 h-8 rounded-md px-3 text-sm font-medium capitalize transition-all cursor-pointer {% if filter == "all" %}bg-gradient-primary text-primary-foreground shadow-sm{% else %}hover:bg-accent hover:text-accent-foreground{% endif %}"
       >
-        <svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" /></svg>
         tất cả
       </button>
 
       <button
         type="button"
-        hx-get="/tasks/partial?filter=active&date={{ date_filter }}&page=1"
+        hx-get="/tasks/partial?filter=active&date={{ date_filter }}&priority={{ priority_filter }}&project={{ project_filter }}&tag={{ tag_filter }}&q={{ search_query }}&sort={{ sort_mode }}&page=1"
         hx-target="#task-workspace"
         hx-swap="outerHTML"
         class="inline-flex items-center gap-1.5 h-8 rounded-md px-3 text-sm font-medium capitalize transition-all cursor-pointer {% if filter == "active" %}bg-gradient-primary text-primary-foreground shadow-sm{% else %}hover:bg-accent hover:text-accent-foreground{% endif %}"
       >
-        <svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" /></svg>
         đang làm
       </button>
 
       <button
         type="button"
-        hx-get="/tasks/partial?filter=completed&date={{ date_filter }}&page=1"
+        hx-get="/tasks/partial?filter=completed&date={{ date_filter }}&priority={{ priority_filter }}&project={{ project_filter }}&tag={{ tag_filter }}&q={{ search_query }}&sort={{ sort_mode }}&page=1"
         hx-target="#task-workspace"
         hx-swap="outerHTML"
         class="inline-flex items-center gap-1.5 h-8 rounded-md px-3 text-sm font-medium capitalize transition-all cursor-pointer {% if filter == "completed" %}bg-gradient-primary text-primary-foreground shadow-sm{% else %}hover:bg-accent hover:text-accent-foreground{% endif %}"
       >
-        <svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" /></svg>
         hoàn thành
       </button>
     </div>
@@ -72,17 +223,11 @@
           {% else if filter == "completed" %}
             Không có tasks đã hoàn thành
           {% else %}
-            Không có tasks nào
+            Không tìm thấy công việc phù hợp
           {% endif %}
         </h3>
         <p class="text-sm text-muted-foreground mt-1">
-          {% if filter == "all" %}
-            Thêm nhiệm vụ mới hoặc nhờ Miku tạo giúp để bắt đầu!
-          {% else if filter == "active" %}
-            Chuyển sang "Tất cả" để xem nhiệm vụ đang làm.
-          {% else %}
-            Chuyển sang "Tất cả" để xem nhiệm vụ đã hoàn thành.
-          {% endif %}
+          Thêm nhiệm vụ mới, đổi bộ lọc hoặc nhờ Miku tạo giúp để bắt đầu!
         </p>
       </div>
     </div>
@@ -102,7 +247,7 @@
       <button
         type="button"
         {% if page > 1 %}
-        hx-get="/tasks/partial?filter={{ filter }}&date={{ date_filter }}&page={{ page - 1 }}"
+        hx-get="/tasks/partial?filter={{ filter }}&date={{ date_filter }}&priority={{ priority_filter }}&project={{ project_filter }}&tag={{ tag_filter }}&q={{ search_query }}&sort={{ sort_mode }}&page={{ page - 1 }}"
         hx-target="#task-workspace"
         hx-swap="outerHTML"
         {% else %}
@@ -120,7 +265,7 @@
           {% when PageItem::Number with (p) %}
             <button
               type="button"
-              hx-get="/tasks/partial?filter={{ filter }}&date={{ date_filter }}&page={{ p }}"
+              hx-get="/tasks/partial?filter={{ filter }}&date={{ date_filter }}&priority={{ priority_filter }}&project={{ project_filter }}&tag={{ tag_filter }}&q={{ search_query }}&sort={{ sort_mode }}&page={{ p }}"
               hx-target="#task-workspace"
               hx-swap="outerHTML"
               class="size-8 rounded-md text-sm font-medium transition-colors cursor-pointer {% if *p == page %}bg-gradient-primary text-primary-foreground shadow-sm{% else %}bg-white/70 border border-border/60 hover:bg-accent{% endif %}"
@@ -133,7 +278,7 @@
       <button
         type="button"
         {% if page < total_pages %}
-        hx-get="/tasks/partial?filter={{ filter }}&date={{ date_filter }}&page={{ page + 1 }}"
+        hx-get="/tasks/partial?filter={{ filter }}&date={{ date_filter }}&priority={{ priority_filter }}&project={{ project_filter }}&tag={{ tag_filter }}&q={{ search_query }}&sort={{ sort_mode }}&page={{ page + 1 }}"
         hx-target="#task-workspace"
         hx-swap="outerHTML"
         {% else %}
@@ -153,20 +298,21 @@
       <select
         id="date-filter-select"
         name="date"
-        hx-get="/tasks/partial?filter={{ filter }}&page=1"
+        hx-get="/tasks/partial?filter={{ filter }}&priority={{ priority_filter }}&project={{ project_filter }}&tag={{ tag_filter }}&q={{ search_query }}&sort={{ sort_mode }}&page=1"
         hx-target="#task-workspace"
         hx-swap="outerHTML"
         class="h-10 rounded-md border border-border bg-white/85 px-3 text-sm font-medium text-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-ring/50 cursor-pointer"
       >
-        <option value="today" {% if date_filter == "today" %}selected{% endif %}>Hôm nay</option>
-        <option value="week" {% if date_filter == "week" %}selected{% endif %}>Tuần này</option>
-        <option value="month" {% if date_filter == "month" %}selected{% endif %}>Tháng này</option>
-        <option value="all" {% if date_filter == "all" %}selected{% endif %}>Tất cả</option>
+        <option value="all" {% if date_filter == "all" %}selected{% endif %}>Mọi thời gian</option>
+        <option value="today" {% if date_filter == "today" %}selected{% endif %}>Tạo hôm nay</option>
+        <option value="week" {% if date_filter == "week" %}selected{% endif %}>Tạo tuần này</option>
+        <option value="month" {% if date_filter == "month" %}selected{% endif %}>Tạo tháng này</option>
+        <option value="overdue" {% if date_filter == "overdue" %}selected{% endif %}>Đang quá hạn</option>
+        <option value="upcoming" {% if date_filter == "upcoming" %}selected{% endif %}>Sắp đến hạn</option>
       </select>
     </div>
   </div>
 
-  <!-- Footer -->
   {% if active_count + complete_count > 0 %}
   <div class="text-center pt-1">
     <p class="text-sm text-muted-foreground">

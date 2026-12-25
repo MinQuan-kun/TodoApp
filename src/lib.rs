@@ -16,6 +16,7 @@ async fn fetch(req: Request, env: Env, _ctx: worker::Context) -> Result<Response
     let router = Router::new();
 
     let res = router
+        // Web SSR + HTMX routes
         .get_async("/", handlers::tasks::get_home)
         .get_async("/login", handlers::auth::get_login)
         .post_async("/login", handlers::auth::post_login)
@@ -27,7 +28,24 @@ async fn fetch(req: Request, env: Env, _ctx: worker::Context) -> Result<Response
         .put_async("/tasks/:id/toggle", handlers::tasks::put_toggle_task)
         .put_async("/tasks/:id", handlers::tasks::put_update_task)
         .delete_async("/tasks/:id", handlers::tasks::delete_task_handler)
+        .post_async("/projects", handlers::tasks::post_create_project)
+        .delete_async("/projects/:id", handlers::tasks::delete_project_handler)
         .post_async("/chat", handlers::chat::post_chat)
+        // JSON REST & Sync API for Desktop (Bearer JWT)
+        .options("/api/*rest", handlers::api::api_preflight)
+        .post_async("/api/auth/register", handlers::api::api_register)
+        .post_async("/api/auth/login", handlers::api::api_login)
+        .get_async("/api/auth/me", handlers::api::api_me)
+        .get_async("/api/projects", handlers::api::api_list_projects)
+        .post_async("/api/projects", handlers::api::api_create_project)
+        .put_async("/api/projects/:id", handlers::api::api_update_project)
+        .delete_async("/api/projects/:id", handlers::api::api_delete_project)
+        .get_async("/api/tasks", handlers::api::api_list_tasks)
+        .post_async("/api/tasks", handlers::api::api_create_task)
+        .put_async("/api/tasks/:id", handlers::api::api_update_task)
+        .delete_async("/api/tasks/:id", handlers::api::api_delete_task)
+        .post_async("/api/sync", handlers::api::api_sync)
+        .post_async("/api/chat", handlers::api::api_chat)
         .get("/health", |_req, _ctx| {
             Response::from_json(&serde_json::json!({ "ok": true }))
         })

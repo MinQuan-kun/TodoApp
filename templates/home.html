@@ -4,7 +4,7 @@
 
 {% block content %}
 <div class="container pt-8 pb-24 mx-auto px-4">
-  <div class="w-full max-w-2xl p-4 sm:p-6 mx-auto space-y-6">
+  <div class="w-full max-w-4xl p-4 sm:p-6 mx-auto space-y-6">
     <!-- Header -->
     <header class="space-y-2 text-center relative pt-8 sm:pt-2">
       <form method="POST" action="/logout" class="absolute top-0 right-0">
@@ -30,33 +30,73 @@
       </p>
     </header>
 
-    <!-- Add Task Form -->
-    <div class="p-6 rounded-xl border-0 bg-gradient-card shadow-custom-lg">
+    <!-- Add Task Card (with Priority, Due date, Project, Tags) -->
+    <div class="p-5 sm:p-6 rounded-xl border-0 bg-gradient-card shadow-custom-lg space-y-3">
       <form
         id="add-task-form"
         hx-post="/tasks"
         hx-target="#task-workspace"
         hx-swap="outerHTML"
-        hx-include="#ws-filter, #ws-date"
-        class="flex flex-col gap-3 sm:flex-row"
+        hx-include="#ws-filter, #ws-date, #ws-priority, #ws-project, #ws-tag, #ws-q, #ws-sort"
+        class="space-y-3"
       >
-        <input
-          id="new-task-title"
-          name="title"
-          type="text"
-          required
-          placeholder="Thêm việc làm?"
-          class="h-12 px-4 rounded-md text-base bg-slate-50 sm:flex-1 border border-border/50 focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
-        />
-        <button
-          type="submit"
-          class="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-md bg-gradient-primary text-primary-foreground font-medium text-sm hover:shadow-glow hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M5 12h14" /><path d="M12 5v14" />
-          </svg>
-          Thêm
-        </button>
+        <div class="flex flex-col gap-3 sm:flex-row">
+          <input
+            id="new-task-title"
+            name="title"
+            type="text"
+            required
+            placeholder="Thêm việc cần làm..."
+            class="h-11 px-4 rounded-md text-base bg-slate-50 sm:flex-1 border border-border/50 focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+          />
+          <button
+            type="submit"
+            class="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-md bg-gradient-primary text-primary-foreground font-medium text-sm hover:shadow-glow hover:scale-[1.02] active:scale-95 transition-all cursor-pointer shrink-0"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12h14" /><path d="M12 5v14" />
+            </svg>
+            Thêm
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <select
+            name="priority"
+            aria-label="Độ ưu tiên"
+            class="h-9 rounded-md border border-border bg-white/90 px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+          >
+            <option value="medium" selected>Ưu tiên: Trung bình</option>
+            <option value="high">Ưu tiên: Cao 🔴</option>
+            <option value="low">Ưu tiên: Thấp 🟢</option>
+          </select>
+
+          <input
+            type="datetime-local"
+            name="due_at"
+            aria-label="Hạn chót"
+            class="h-9 rounded-md border border-border bg-white/90 px-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+          />
+
+          <select
+            id="add-task-project"
+            name="project_id"
+            aria-label="Danh mục"
+            class="h-9 rounded-md border border-border bg-white/90 px-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+          >
+            <option value="">Không có danh mục</option>
+            {% for proj in projects %}
+              <option value="{{ proj.id }}" {% if project_filter == proj.id %}selected{% endif %}>{{ proj.name }}</option>
+            {% endfor %}
+          </select>
+
+          <input
+            type="text"
+            name="tags"
+            placeholder="Nhãn (vd: work, học tập)"
+            class="h-9 rounded-md border border-border bg-white/90 px-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+          />
+        </div>
       </form>
     </div>
 

@@ -1,6 +1,9 @@
 node_modules/
 target/
 build/
+dist/
+desktop/src-tauri/gen/
+dist/
 .wrangler/
 .dev.vars
 .env

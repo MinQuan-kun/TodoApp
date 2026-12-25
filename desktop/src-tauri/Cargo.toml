@@ -1,0 +1,24 @@
+[package]
+name = "todoapp-desktop"
+version = "2.0.0"
+description = "TodoApp Desktop - Offline-first Rust + Tauri v2 AI Task Manager"
+authors = ["MinQuan-kun"]
+edition = "2021"
+
+[lib]
+name = "todoapp_desktop_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+chrono = { version = "0.4", features = ["serde"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-single-instance = "2"
+tokio = { version = "1", features = ["sync", "time"] }
+uuid = { version = "1", features = ["v4"] }

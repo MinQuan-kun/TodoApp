@@ -1,0 +1,64 @@
+export type Priority = "high" | "medium" | "low";
+export type TaskStatus = "active" | "complete";
+export type SmartView = "all" | "today" | "upcoming" | "overdue" | "high" | "completed";
+export type SortMode = "newest" | "due" | "priority";
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  email: string;
+}
+
+export interface SessionInfo {
+  user: AuthUser | null;
+  server_url: string;
+}
+
+export interface Project {
+  id: string;
+  user_id: string;
+  name: string;
+  color: string;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface Task {
+  id: string;
+  user_id: string;
+  title: string;
+  status: TaskStatus;
+  priority: Priority;
+  due_at: string | null;
+  project_id: string | null;
+  tags: string[];
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface SyncStatus {
+  pending_count: number;
+  last_sync_at: string | null;
+  is_online: boolean;
+  last_error: string | null;
+}
+
+export interface WorkspaceSnapshot {
+  projects: Project[];
+  tasks: Task[];
+  sync_status: SyncStatus;
+}
+
+export interface ChatMessage {
+  role: "user" | "model";
+  text: string;
+}
+
+export interface ChatResponse {
+  reply_text: string;
+  tasks_mutated: boolean;
+  snapshot: WorkspaceSnapshot;
+}

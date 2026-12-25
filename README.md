@@ -1,33 +1,47 @@
-# 📝 TodoApp - Full-Stack Rust AI Task Manager
+# 📝 TodoApp - Full-Stack Rust & Desktop AI Task Manager
 
 ![Rust](https://img.shields.io/badge/Rust-Cloudflare_Workers-orange?logo=rust&logoColor=white)
+![Tauri](https://img.shields.io/badge/Tauri_v2-Windows_Desktop-24c8db?logo=tauri&logoColor=white)
+![React](https://img.shields.io/badge/React_19-TypeScript-61dafb?logo=react&logoColor=black)
 ![Askama](https://img.shields.io/badge/Askama-SSR-blue)
 ![HTMX](https://img.shields.io/badge/HTMX-2.0-3366cc)
-![TailwindCSS](https://img.shields.io/badge/TailwindCSS-4.0-38bdf8?logo=tailwind-css&logoColor=white)
+![TailwindCSS](https://img.shields.io/badge/TailwindCSS-4.3-38bdf8?logo=tailwind-css&logoColor=white)
 ![Cloudflare D1](https://img.shields.io/badge/Cloudflare_D1-SQLite-f38020?logo=cloudflare&logoColor=white)
 ![Gemini AI](https://img.shields.io/badge/Google_Gemini-Function_Calling-8e75b2?logo=google&logoColor=white)
 ![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-CI%2FCD-2088ff?logo=github-actions&logoColor=white)
 
-Ứng dụng quản lý công việc cá nhân tích hợp trợ lý ảo **Miku (Gemini AI)**, được nâng cấp và viết lại hoàn toàn bằng **Full-stack Rust** (**Askama SSR + HTMX**) chạy trên **Cloudflare Workers + Cloudflare D1** để đạt **0ms cold-start** (khắc phục hoàn toàn tình trạng phải chờ container khởi động lại khi deploy trên Render Free).
+Ứng dụng quản lý công việc cá nhân đa nền tảng (**Web SSR trên Edge + Windows Desktop Tauri v2**) tích hợp trợ lý ảo **Miku (Gemini AI)**. Web chạy hoàn toàn bằng **Full-stack Rust** (**Askama SSR + HTMX**) trên **Cloudflare Workers + D1** (0ms cold-start), đồng bộ hai chiều với **Desktop App Offline-First** dùng **SQLite cục bộ**.
 
-- Link truy cập: https://todoapp-rust.minquan-kun.workers.dev
+- 🌐 **Bản Web Live:** https://todoapp-rust.minquan-kun.workers.dev
 
 > Phiên bản Node.js + Express + React + MongoDB + Redis trước đây được lưu nguyên vẹn tại branch [`legacy-node`](https://github.com/MinQuan-kun/TodoApp/tree/legacy-node) (tag `legacy-node-v1`).
 
 ---
 
-## 🚀 Tính năng & Nâng cấp nổi bật
+## 🚀 Tính năng nổi bật
 
-- **⚡ Zero Cold-Start trên Edge:** Chạy trực tiếp trên **Cloudflare Workers** (`wasm32-unknown-unknown`) với tệp tĩnh phục vụ từ Cloudflare Static Assets CDN.
-- **🦀 Full-Stack Rust (SSR + HTMX):** Render HTML ngay tại Edge bằng **Askama**, cập nhật giao diện từng phần tức thì qua **HTMX** mà không cần tải bundle SPA lớn.
-- **🗄️ Cloudflare D1 (SQLite Edge):** Thay thế MongoDB + Redis bằng bảng SQL có đánh index trên `(user_id, created_at)` và `(user_id, status, created_at)` — nhất quán tức thì sau mỗi thao tác.
-- **🤖 Trợ lý ảo Miku thông minh hơn (Gemini Function Calling):**
-  - Tự động đọc danh sách và thực hiện thao tác giúp người dùng: *“Miku ơi, thêm giúp mình việc ôn tập Rust tối nay”*, *“Đánh dấu xong task đi chợ”*, *“Xoá task cũ giúp mình”*.
-  - Sau khi Miku cập nhật dữ liệu trong D1, danh sách công việc trên trang tự động đồng bộ lại qua `HX-Trigger`.
-- **🔐 Bảo mật & UX cải tiến:**
-  - Phiên đăng nhập sử dụng `HttpOnly; SameSite=Lax` cookie ký **HMAC-SHA256** và băm mật khẩu bằng **WebCrypto PBKDF2-SHA256** (~1ms CPU trên Workers).
-  - Bộ lọc thời gian (`Hôm nay`, `Tuần này`, `Tháng này`, `Tất cả`) tự động tính theo múi giờ trình duyệt của người dùng (ví dụ GMT+7) qua cookie `tz_offset`.
-  - Hiển thị nút sửa/xoá thuận tiện trên cả thiết bị cảm ứng (mobile) và desktop.
+### 1. Quản lý công việc nâng cao (Web + Desktop dùng chung D1)
+- **Mức độ ưu tiên (`priority`):** Cao / Trung bình / Thấp với badge màu trực quan.
+- **Hạn hoàn thành (`due_at`):** Nhập ngày giờ theo múi giờ local, tự động lọc **Hôm nay**, **Sắp tới (7 ngày)**, và **Quá hạn**.
+- **Dự án / Danh mục (`projects`):** Tạo, đổi tên/màu, xoá danh mục; tách task về Inbox an toàn khi xoá danh mục.
+- **Thẻ (`tags`):** Gắn nhiều tag cho mỗi công việc (tự động chuẩn hoá, tối đa 8 tag/task) và lọc nhanh theo tag.
+- **Tìm kiếm & Sắp xếp:** Tìm nhanh theo tiêu đề, lọc kết hợp trạng thái/ưu tiên/hạn/dự án/tag, sắp xếp theo **Mới nhất**, **Sắp đến hạn**, hoặc **Ưu tiên**.
+
+### 2. Ứng dụng Windows Desktop (Tauri v2 + React + SQLite Offline)
+- **Bố cục 3 cột hiện đại:**
+  - **Sidebar trái:** Smart Views (Tất cả, Hôm nay, Sắp tới, Quá hạn, Ưu tiên cao, Đã xong), CRUD Dự án, danh sách Tag, trạng thái đồng bộ trực tiếp, Dark/Light mode, đăng xuất.
+  - **Workspace giữa:** Thanh thêm nhanh công việc (chọn Priority, Due date, Dự án, Tags), thanh tìm kiếm (`Ctrl+K`), bộ lọc ưu tiên và sắp xếp.
+  - **Panel phải:** Chỉnh sửa chi tiết task đang chọn và tab **Chat Miku** giữ lịch sử hội thoại.
+- **Offline-First + Sync hai chiều (`POST /api/sync`):** Lưu toàn bộ dữ liệu trong SQLite (`rusqlite` bundled), mọi thao tác khi mất mạng được ghi vào hàng đợi `pending_ops` và tự động đồng bộ LWW (`updated_at`) mỗi 45 giây hoặc ngay khi bấm **Đồng bộ ngay**.
+- **Windows System Tray & Single Instance:** Không cho mở trùng cửa sổ; nhấn đóng (`X`) thu gọn xuống khay hệ thống với menu *Mở TodoApp*, *Đồng bộ ngay*, *Thoát hẳn*.
+
+### 3. Trợ lý ảo Miku thông minh (Gemini Function Calling)
+- Hỗ trợ tạo, sửa (ưu tiên, hạn, dự án, tag), đánh dấu hoàn thành, liệt kê và xoá task bằng ngôn ngữ tự nhiên tiếng Việt trên cả Web và Desktop.
+- Tối ưu lượng token (giới hạn 500 ký tự/lượt, tối đa 4 lượt hội thoại gần nhất, `maxOutputTokens: 260`), tập trung quản lý công việc, giải toán cơ bản/gợi ý nguồn học và không hỗ trợ viết code.
+
+### 4. Zero Cold-Start & Bảo mật
+- **Web SSR + JSON API:** Backend Rust (`worker` + `askama`) hỗ trợ đồng thời session cookie `HttpOnly; SameSite=Lax` cho trình duyệt và `Authorization: Bearer <token>` (ký HMAC-SHA256, băm mật khẩu PBKDF2-SHA256) cho Desktop App.
+- **Sync Endpoint & Soft Delete:** Dùng `deleted_at` trên cả `tasks` và `projects` để đảm bảo xoá trên thiết bị này sẽ xoá sạch trên thiết bị kia khi sync.
 
 ---
 
@@ -35,97 +49,112 @@
 
 | Thành phần | Công nghệ | Vai trò |
 |---|---|---|
-| **Backend & SSR** | Rust (`worker` `0.10`, `askama` `0.16`) | Router, xử lý nghiệp vụ, render HTML & partials biên dịch tĩnh |
-| **Interactivity & UI** | HTMX `2.0` + Tailwind CSS `4.3` | Cập nhật DOM mượt mà, giao diện pastel & responsive |
-| **Database** | Cloudflare D1 (SQLite) | Lưu trữ `users`, `tasks` với SQL migration |
-| **Auth & Crypto** | WebCrypto PBKDF2 + HMAC-SHA256 | Băm mật khẩu và ký cookie phiên `HttpOnly` |
+| **Backend & Web SSR** | Rust (`worker` `0.10`, `askama` `0.16`, HTMX `2.0`) | Router, SSR HTML, JSON API `/api/*`, sync endpoint `/api/sync` |
+| **Desktop App** | Tauri v2 (`src-tauri`) + React 19 + TypeScript + Lucide | Native Windows app, System Tray, IPC commands, 3-pane UI |
+| **Local Offline DB** | SQLite (`rusqlite` `0.32` bundled) | Lưu trữ offline & hàng đợi `pending_ops` |
+| **Cloud Database** | Cloudflare D1 (SQLite Edge) | Lưu trữ `users`, `projects`, `tasks` với migration SQL |
+| **Styling** | Tailwind CSS v4 (`@tailwindcss/cli` & `@tailwindcss/vite`) | Giao diện pastel (Web) & 3-pane Dark/Light UI (Desktop) |
 | **AI Assistant** | Google Gemini REST API (`gemini-3.5-flash-lite`) | Trợ lý Miku hỗ trợ Function Calling CRUD task |
-| **Deploy & CI/CD** | Cloudflare Workers + Wrangler + GitHub Actions | Kiểm thử tự động và triển khai zero cold-start |
+| **CI/CD** | GitHub Actions (`ci-cd.yml`, `desktop-release.yml`) | Kiểm thử Web/Worker, auto deploy Cloudflare, đóng gói `.exe`/`.msi` |
 
 ---
 
 ## 🛠️ Cài đặt & Chạy Local
 
-### 1️⃣ Yêu cầu môi trường
-- **Rust** (khuyến nghị `>= 1.91`) kèm target WebAssembly và `worker-build`:
-  ```bash
-  rustup target add wasm32-unknown-unknown
-  cargo install worker-build --version 0.10.0 --locked
-  ```
-- **Node.js** `>= 22.0.0` và `npm`.
+### A. Backend & Web (Cloudflare Workers)
 
-> **Lưu ý trên Windows:** Nếu toolchain `x86_64-pc-windows-msvc` thiếu Windows SDK (`kernel32.lib`), cài thêm toolchain GNU (`rustup toolchain install stable-x86_64-pc-windows-gnu` và `rustup target add wasm32-unknown-unknown --toolchain stable-x86_64-pc-windows-gnu`), sau đó đặt `$env:RUSTUP_TOOLCHAIN = "stable-x86_64-pc-windows-gnu"` trước khi chạy lệnh build/dev.
+1. **Yêu cầu:**
+   - Rust (`>= 1.91`) kèm target `wasm32-unknown-unknown` và `worker-build`:
+     ```bash
+     rustup target add wasm32-unknown-unknown
+     cargo install worker-build --version 0.10.0 --locked
+     ```
+   - Node.js `>= 22.0.0` và `npm`.
+   > **Lưu ý trên Windows:** Nếu toolchain `x86_64-pc-windows-msvc` thiếu Windows SDK (`kernel32.lib`), cài toolchain GNU (`rustup toolchain install stable-x86_64-pc-windows-gnu` và `rustup target add wasm32-unknown-unknown --toolchain stable-x86_64-pc-windows-gnu`), rồi đặt `$env:RUSTUP_TOOLCHAIN = "stable-x86_64-pc-windows-gnu"`.
 
-### 2️⃣ Clone & cài dependencies
-```bash
-git clone https://github.com/MinQuan-kun/TodoApp.git
-cd TodoApp
-npm install
-```
+2. **Cài dependencies & cấu hình biến môi trường:**
+   ```bash
+   git clone https://github.com/MinQuan-kun/TodoApp.git
+   cd TodoApp
+   npm install
+   ```
+   Tạo file `.dev.vars` dựa trên [.dev.vars.example](.dev.vars.example):
+   ```env
+   SESSION_SECRET=thay-bang-chuoi-bi-mat-ngau-nhien-it-nhat-32-ky-tu
+   GEMINI_API_KEY=your_google_gemini_api_key
+   ```
 
-### 3️⃣ Cấu hình biến môi trường local
-Tạo file `.dev.vars` dựa trên [.dev.vars.example](.dev.vars.example):
-```env
-SESSION_SECRET=thay-bang-chuoi-bi-mat-ngau-nhien-it-nhat-32-ky-tu
-GEMINI_API_KEY=your_google_gemini_api_key
-```
+3. **Khởi tạo D1 local & chạy dev server:**
+   ```bash
+   npm run db:migrate:local
+   npm run dev
+   ```
+   Mở `http://localhost:8787` (`GET /health` để kiểm tra).
 
-### 4️⃣ Khởi tạo D1 local & chạy dev server
-```bash
-npm run db:migrate:local
-npm run dev
-```
-Ứng dụng chạy mặc định tại `http://localhost:8787` (endpoint kiểm tra trạng thái: `GET /health`).
+4. **Kiểm tra chất lượng code (CI Local):**
+   ```bash
+   npm run build:css
+   cargo fmt --check
+   cargo clippy --all-targets -- -D warnings
+   cargo test
+   cargo check --target wasm32-unknown-unknown
+   ```
 
 ---
 
-## 🧪 Kiểm tra chất lượng code (CI Local)
+### B. Ứng dụng Desktop (`desktop/`)
 
-```bash
-npm run build:css
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
-cargo check --target wasm32-unknown-unknown
-```
+1. **Yêu cầu (Windows):**
+   - Node.js `>= 22` và Rust stable (kèm MSVC + Windows SDK cho Tauri bundler khi đóng gói bộ cài trên máy, hoặc dùng MinGW GNU + `windres`/`gcc` khi chạy dev/test).
+   - Microsoft Edge WebView2 Runtime (có sẵn trên Windows 10/11).
+
+2. **Cài đặt & chạy Desktop dev mode:**
+   ```bash
+   cd desktop
+   npm install
+   npm run tauri dev
+   ```
+   - Mặc định app kết nối tới `https://todoapp-rust.minquan-kun.workers.dev` (có thể đổi URL server tại màn hình đăng nhập để trỏ về `http://localhost:8787` khi dev local).
+
+3. **Build & kiểm tra Desktop local:**
+   ```bash
+   # Trong thư mục desktop/
+   npm run build
+
+   # Trong thư mục desktop/src-tauri/
+   cargo fmt --check
+   cargo clippy --all-targets -- -D warnings
+   cargo test
+
+   # Đóng gói bộ cài .exe (NSIS) & .msi trên Windows (trong thư mục desktop/)
+   npm run tauri build
+   ```
 
 ---
 
-## ☁️ Hướng dẫn Deploy lên Cloudflare Workers
+## ☁️ Hướng dẫn Deploy & Đóng gói bộ cài Windows
 
-### 1️⃣ Thiết lập lần đầu qua Wrangler CLI
-1. Đăng nhập tài khoản Cloudflare:
-   ```bash
-   npx wrangler login
-   ```
-2. Tạo database Cloudflare D1:
-   ```bash
-   npx wrangler d1 create todoapp-db
-   ```
-   Copy `database_id` được in ra và thay vào trường `database_id` trong [wrangler.toml](wrangler.toml).
-3. Chạy migration lên D1 remote và thiết lập Secrets:
-   ```bash
-   npm run db:migrate:remote
-   npx wrangler secret put SESSION_SECRET
-   npx wrangler secret put GEMINI_API_KEY
-   ```
-   *(Có thể tuỳ chọn đổi model Gemini qua biến `GEMINI_MODEL` trong `[vars]` của [wrangler.toml](wrangler.toml), mặc định là `gemini-3.5-flash-lite`.)*
-4. Deploy thủ công lần đầu (tuỳ chọn):
-   ```bash
-   npm run deploy
-   ```
+### 1. Deploy Web + D1 lên Cloudflare Workers
+```bash
+npx wrangler login
+npm run db:migrate:remote
+npx wrangler secret put SESSION_SECRET
+npx wrangler secret put GEMINI_API_KEY
+npm run deploy
+```
 
-### 2️⃣ Kích hoạt Auto-Deploy với GitHub Actions
-Workflow [.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml) gồm 2 job:
-- **`ci`** (chạy trên mọi `push` / `pull_request` vào `main`): build CSS, kiểm tra `rustfmt`, `clippy`, chạy `cargo test` và `cargo check --target wasm32-unknown-unknown`.
-- **`deploy`** (chạy khi push lên `main` hoặc chạy tay qua `workflow_dispatch`): tự động apply migration D1 remote và deploy Worker + Static Assets khi đã cấu hình đủ `database_id` và secrets.
-
-**Cách thiết lập GitHub Secrets:**
-1. Trên **Cloudflare Dashboard → Profile → API Tokens → Create Token** (dùng template *Edit Cloudflare Workers*, đảm bảo có quyền **D1: Edit** và **Workers Scripts: Edit**). Lấy thêm **Account ID** ở trang tổng quan Workers & Pages.
-2. Vào **GitHub Repo → Settings → Secrets and variables → Actions → New repository secret**, thêm 2 secrets:
-   - `CLOUDFLARE_API_TOKEN`
-   - `CLOUDFLARE_ACCOUNT_ID`
-3. Commit `database_id` mới trong `wrangler.toml` và push lên `main` — các lần push sau sẽ tự động kiểm thử và deploy hoàn toàn tự động.
+### 2. Tự động hoá với GitHub Actions
+- **[.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml):** Kiểm tra `rustfmt`, `clippy`, `cargo test`, `wasm32` và tự động migrate D1 remote + deploy Worker khi push lên `main` (cần cấu hình GitHub Secrets: `CLOUDFLARE_API_TOKEN` và `CLOUDFLARE_ACCOUNT_ID`).
+- **[.github/workflows/desktop-release.yml](.github/workflows/desktop-release.yml):**
+  - Tự chạy CI (`npm run build`, `cargo fmt --check`, `cargo clippy`, `cargo test`) trên runner `windows-latest` mỗi khi có thay đổi trong `desktop/**`.
+  - **Lấy file cài đặt `.exe` / `.msi` không cần cài VS Build Tools ở máy cá nhân:**
+    1. Vào **GitHub Repo → Actions → Desktop CI & Windows Release → Run workflow** để build và tải file cài từ **Artifacts** (`todoapp-desktop-windows`).
+    2. Hoặc tạo tag phát hành:
+       ```bash
+       git tag desktop-v2.0.0
+       git push origin desktop-v2.0.0
+       ```
+       Workflow sẽ tự đóng gói bộ cài `.exe` (NSIS) & `.msi` và tạo **Draft GitHub Release**.
 
 ---
 
@@ -134,29 +163,41 @@ Workflow [.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml) gồm 2 job:
 ```text
 TodoApp/
 ├── .github/workflows/
-│   └── ci-cd.yml                 # Pipeline CI/CD (Format, Clippy, Test, D1 Migrate, Deploy)
+│   ├── ci-cd.yml                      # CI/CD Cloudflare Workers + D1
+│   └── desktop-release.yml            # CI & đóng gói Windows (.exe/.msi) cho Desktop
+├── desktop/                           # Ứng dụng Windows Desktop (Tauri v2 + React)
+│   ├── public/                        # Logo & hình ảnh Miku đóng gói offline
+│   ├── src/
+│   │   ├── components/                # AuthScreen, Sidebar, TaskWorkspace, TaskItem, RightPanel
+│   │   ├── lib/tauri.ts               # Wrapper gọi Tauri IPC commands
+│   │   ├── types/todo.ts
+│   │   ├── App.tsx
+│   │   └── index.css
+│   └── src-tauri/
+│       ├── capabilities/default.json
+│       ├── icons/                     # Icon Windows (.ico / .png)
+│       ├── src/
+│       │   ├── commands.rs            # Tauri IPC commands
+│       │   ├── db.rs                  # SQLite offline-first + hàng đợi pending_ops
+│       │   ├── lib.rs                 # Setup app, Windows System Tray & single-instance
+│       │   ├── models.rs
+│       │   └── sync.rs                # Sync LWW /api/sync & Miku chat client
+│       ├── Cargo.toml
+│       └── tauri.conf.json
 ├── migrations/
-│   └── 0001_init.sql             # Schema bảng users, tasks & indexes trên D1
-├── public/                       # Static Assets phục vụ qua Cloudflare CDN
-│   ├── img/                      # Hình ảnh Miku & trang 404
-│   ├── js/miku.js                # Drawer chat Miku, sessionStorage, toast & cookie múi giờ
-│   └── favicon.svg
-├── src/
-│   ├── ai/gemini.rs              # Gemini REST client + Function Calling & format HTML an toàn
-│   ├── auth/                     # WebCrypto PBKDF2, HMAC session cookie & middleware
-│   ├── db/                       # Truy vấn Cloudflare D1 & tính mốc ngày theo múi giờ
-│   ├── handlers/                 # HTTP & HTMX route handlers (auth, tasks, chat)
-│   ├── styles/app.css            # Nguồn Tailwind CSS v4 + pastel utilities
-│   ├── views/mod.rs              # Structs Askama templates & phân trang
-│   ├── config.rs                 # Đọc secrets & biến môi trường Workers
-│   └── lib.rs                    # Entrypoint fetch & Router
-├── templates/                    # Askama SSR HTML & HTMX partials
-│   ├── partials/
-│   ├── base.html
-│   ├── home.html
-│   ├── login.html
-│   ├── register.html
-│   └── not_found.html
+│   ├── 0001_init.sql                  # Schema users & tasks ban đầu
+│   └── 0002_productivity_upgrade.sql  # Bảng projects + priority, due_at, tags_json, deleted_at
+├── public/                            # Static Assets phục vụ qua Cloudflare CDN
+├── src/                               # Backend Cloudflare Worker (Rust)
+│   ├── ai/gemini.rs                   # Gemini Function Calling (CRUD task kèm priority/project/tag)
+│   ├── auth/                          # PBKDF2, HMAC session cookie & Bearer auth middleware
+│   ├── db/                            # D1 queries cho users, tasks, projects & LWW sync
+│   ├── handlers/                      # SSR HTMX routes + JSON API /api/*
+│   ├── styles/app.css                 # Tailwind CSS v4
+│   ├── views/mod.rs                   # Askama view structs
+│   ├── config.rs
+│   └── lib.rs                         # Router chính
+├── templates/                         # Askama HTML templates & HTMX partials
 ├── Cargo.toml
 ├── package.json
 ├── wrangler.toml
