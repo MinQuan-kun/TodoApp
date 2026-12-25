@@ -125,7 +125,7 @@
 
   function syncHistoryField() {
     if (historyInput) {
-      historyInput.value = JSON.stringify(chatHistory.slice(-6));
+      historyInput.value = JSON.stringify(chatHistory.slice(-4));
     }
   }
 
@@ -240,7 +240,7 @@
       return;
     }
     evt.detail.parameters.message = msg;
-    evt.detail.parameters.history = JSON.stringify(chatHistory.slice(-6));
+    evt.detail.parameters.history = JSON.stringify(chatHistory.slice(-4));
     messagesEl.appendChild(renderTurnNode("user", msg));
     scrollToBottom();
     mikuForm.dataset.pendingUserMsg = msg;

@@ -33,6 +33,17 @@ pub async fn post_chat(mut req: Request, ctx: RouteContext<()>) -> Result<Respon
         );
     }
 
+    if message.chars().count() > 500 {
+        return html_response(
+            &ChatMessageTemplate {
+                reply_html: format_miku_html(
+                    "Tin nhắn dài quá Master ơi (tối đa **500 ký tự** thôi nha để tiết kiệm năng lượng cho Miku)! 📝✨",
+                ),
+            },
+            200,
+        );
+    }
+
     let api_key = match gemini_api_key(&ctx.env) {
         Ok(k) if !k.trim().is_empty() => k,
         _ => {

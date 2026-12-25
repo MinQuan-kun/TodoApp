@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
   <title>{% block title %}TodoApp - AI Task Manager{% endblock %}</title>
   <link rel="stylesheet" href="/css/app.css" />
   <script src="/js/htmx.min.js" defer></script>
@@ -64,7 +64,7 @@
 
       <div id="miku-messages" class="flex-1 overflow-y-auto p-3 space-y-3 bg-teal-50/30 custom-scrollbar">
         <div class="flex justify-start" data-default-greeting="true">
-          <div class="max-w-[85%] p-3 text-sm rounded-xl shadow-sm whitespace-pre-wrap bg-white text-gray-800 border border-teal-100 rounded-tl-none">Konnichiwa Master! 📝 Hôm nay Master cần làm gì không? Miku check hoặc thêm/sửa/xoá giúp cho nha! 🎵</div>
+          <div class="max-w-[85%] p-3 text-sm rounded-xl shadow-sm whitespace-pre-wrap bg-white text-gray-800 border border-teal-100 rounded-tl-none">Konnichiwa Master! 📝 Hôm nay Master cần Miku check hay thêm/sửa/xoá việc gì không? 🎵</div>
         </div>
       </div>
 
@@ -89,6 +89,7 @@
           name="message"
           id="miku-input"
           autocomplete="off"
+          maxlength="500"
           required
           placeholder="Nhắn Miku kiểm tra hoặc thêm việc..."
           class="flex-1 bg-gray-100 rounded-full px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"

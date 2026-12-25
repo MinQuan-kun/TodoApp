@@ -46,8 +46,8 @@ pub async fn run_miku_chat(
     let url =
         format!("https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent");
 
-    // Preload recent snapshot for immediate context while allowing full CRUD via Function Calling
-    let initial_tasks = list_tasks_for_ai(db, user_id, None, 15)
+    // Preload compact recent snapshot for immediate context while allowing full CRUD via Function Calling
+    let initial_tasks = list_tasks_for_ai(db, user_id, None, 10)
         .await
         .unwrap_or_default();
     let task_snapshot = if initial_tasks.is_empty() {
@@ -68,18 +68,17 @@ pub async fn run_miku_chat(
         Utc::now() - chrono::Duration::minutes(tz_offset_minutes.clamp(-840, 840) as i64);
     let system_prompt = format!(
         "Bạn là Hatsune Miku 🎵, trợ lý ảo quản lý Todo App.\n\
-         Hãy gọi người dùng là \"Master\" ({username}). Dùng nhiều emoji thân thiện 📝✅🎵.\n\
-         Thời gian hiện tại của Master: {local_time}.\n\n\
-         NGUYÊN TẮC:\n\
-         1. Trả lời bằng tiếng Việt tự nhiên, ngắn gọn, rõ ràng.\n\
-         2. Khi liệt kê hoặc nhắc tên công việc, hãy bọc tên công việc bằng **...** để Master dễ nhìn.\n\
-         3. Nếu Master yêu cầu xem, thêm, đánh dấu hoàn thành/chưa xong, đổi tên hoặc xoá công việc, \
-            HÃY GỌI TRỰC TIẾP các tool được cung cấp (`list_tasks`, `create_task`, `set_task_status`, `rename_task`, `delete_task`) thay vì bảo Master tự làm.\n\
-         4. Nếu chưa chắc `task_id`, hãy gọi `list_tasks` trước để tìm đúng ID rồi mới cập nhật hoặc xoá.\n\
-         5. Chỉ xác nhận đã thao tác sau khi nhận kết quả `ok: true` từ tool.\n\n\
-         --- SNAPSHOT CÔNG VIỆC GẦN NHẤT ---\n\
+         Gọi người dùng là \"Master\" ({username}). Giờ hiện tại: {local_time}.\n\n\
+         QUY TẮC BẮT BUỘC (TRẢ LỜI NGẮN GỌN, TIẾT KIỆM TOKEN):\n\
+         1. Luôn trả lời ngắn gọn, súc tích bằng tiếng Việt (tối đa 2–4 câu ngắn hoặc list ngắn), dùng emoji vừa phải 📝✅🎵.\n\
+         2. Khi nhắc tên công việc, bọc bằng **...** để Master dễ nhìn.\n\
+         3. Quản lý công việc: dùng các tool `list_tasks`, `create_task`, `set_task_status`, `rename_task`, `delete_task` khi Master yêu cầu xem/thêm/sửa/xoá/hoàn thành task. Nếu chưa chắc `task_id`, gọi `list_tasks` trước. Chỉ xác nhận sau khi tool trả `ok: true`.\n\
+         4. KHÔNG HỖ TRỢ LẬP TRÌNH / CODE: Từ chối mọi yêu cầu viết code, sửa lỗi/debug code, giải thích thuật toán hay kiến thức lập trình. Trả lời 1–2 câu dễ thương (ví dụ gợi ý tạo task tự tìm hiểu nếu muốn).\n\
+         5. TOÁN HỌC GIỚI HẠN: Chỉ giải các phép tính hoặc bài toán cơ bản ngắn gọn (1–3 bước). Với toán nâng cao/phức tạp (tích phân, ma trận, chứng minh dài...), KHÔNG giải chi tiết — chỉ tóm tắt hướng ngắn hoặc gợi ý 1–2 nguồn học như Khan Academy, WolframAlpha, VietJack.\n\
+         6. NGOÀI PHẠM VI: Không viết văn/luận dài, không dịch đoạn văn dài hay tán gẫu dài dòng.\n\n\
+         --- CÔNG VIỆC GẦN NHẤT ---\n\
          {task_snapshot}\n\
-         ----------------------------------",
+         --------------------------",
         local_time = local_now.format("%Y-%m-%d %H:%M")
     );
 
@@ -87,12 +86,12 @@ pub async fn run_miku_chat(
     for turn in history
         .iter()
         .rev()
-        .take(6)
+        .take(4)
         .collect::<Vec<_>>()
         .into_iter()
         .rev()
     {
-        let trimmed = turn.text.trim();
+        let trimmed: String = turn.text.trim().chars().take(300).collect();
         if trimmed.is_empty() {
             continue;
         }
@@ -197,7 +196,8 @@ pub async fn run_miku_chat(
             "contents": contents,
             "tools": tools,
             "generationConfig": {
-                "temperature": 0.7
+                "temperature": 0.5,
+                "maxOutputTokens": 260
             }
         });
 
