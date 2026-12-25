@@ -48,8 +48,21 @@ async fn fetch(req: Request, env: Env, _ctx: worker::Context) -> Result<Response
         .post_async("/api/chat", handlers::api::api_chat)
         .get("/robots.txt", |_req, _ctx| {
             handlers::static_response(
-                b"User-agent: *\nAllow: /\n",
+                b"User-agent: *\nAllow: /\nSitemap: https://todoapp-rust.minquan-kun.workers.dev/sitemap.xml\n",
                 "text/plain; charset=utf-8",
+                3600,
+            )
+        })
+        .get("/sitemap.xml", |_req, _ctx| {
+            handlers::static_response(
+                br#"<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://todoapp-rust.minquan-kun.workers.dev/</loc></url>
+  <url><loc>https://todoapp-rust.minquan-kun.workers.dev/login</loc></url>
+  <url><loc>https://todoapp-rust.minquan-kun.workers.dev/register</loc></url>
+</urlset>
+"#,
+                "application/xml; charset=utf-8",
                 3600,
             )
         })
