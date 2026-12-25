@@ -133,6 +133,12 @@ pub fn build_page_items(page: usize, total_pages: usize) -> Vec<PageItem> {
 }
 
 #[derive(Template)]
+#[template(path = "landing.html")]
+pub struct LandingTemplate {
+    pub show_bot: bool,
+}
+
+#[derive(Template)]
 #[template(path = "login.html")]
 pub struct LoginTemplate {
     pub show_bot: bool,
@@ -249,5 +255,13 @@ mod tests {
                 PageItem::Number(6)
             ]
         ));
+    }
+
+    #[test]
+    fn landing_template_renders_without_bot_and_links_auth() {
+        let html = LandingTemplate { show_bot: false }.render().unwrap();
+        assert!(html.contains("href=\"/login\""));
+        assert!(html.contains("href=\"/register\""));
+        assert!(!html.contains("id=\"miku-widget\""));
     }
 }

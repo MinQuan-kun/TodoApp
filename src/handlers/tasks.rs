@@ -16,10 +16,10 @@ use crate::db::tasks::{
     create_task, delete_task, get_task_by_id, query_workspace_tasks, update_task, NewTaskInput,
     TaskQueryFilters, UpdateTaskInput,
 };
-use crate::handlers::{
-    build_hx_trigger, html_response, parse_form_body, redirect_or_htmx_login, redirect_to,
+use crate::handlers::{build_hx_trigger, html_response, parse_form_body, redirect_or_htmx_login};
+use crate::views::{
+    build_page_items, HomeTemplate, LandingTemplate, ProjectView, TaskView, TaskWorkspaceTemplate,
 };
-use crate::views::{build_page_items, HomeTemplate, ProjectView, TaskView, TaskWorkspaceTemplate};
 
 #[derive(Deserialize, Default, Clone)]
 struct WorkspaceQuery {
@@ -219,7 +219,7 @@ async fn render_workspace_response(
 
 pub async fn get_home(req: Request, ctx: RouteContext<()>) -> Result<Response> {
     let Some(user) = authenticate_request(&req, &ctx.env) else {
-        return redirect_to("/login", None);
+        return html_response(&LandingTemplate { show_bot: false }, 200);
     };
 
     let state = parse_query_state(&req);

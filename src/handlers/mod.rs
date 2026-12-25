@@ -8,6 +8,28 @@ use serde::de::DeserializeOwned;
 use serde_json::{json, Map, Value};
 use worker::{Headers, Request, Response, ResponseBuilder, Result};
 
+pub fn apply_security_headers(mut resp: Response) -> Result<Response> {
+    let headers = resp.headers_mut();
+    headers.set("X-Content-Type-Options", "nosniff")?;
+    headers.set("X-Frame-Options", "DENY")?;
+    headers.set("Referrer-Policy", "strict-origin-when-cross-origin")?;
+    headers.set(
+        "Permissions-Policy",
+        "camera=(), microphone=(), geolocation=()",
+    )?;
+    Ok(resp)
+}
+
+pub fn robots_txt() -> Result<Response> {
+    let headers = Headers::new();
+    headers.set("Content-Type", "text/plain; charset=utf-8")?;
+    headers.set("Cache-Control", "public, max-age=3600")?;
+    Ok(ResponseBuilder::new()
+        .with_status(200)
+        .with_headers(headers)
+        .fixed(b"User-agent: *\nAllow: /\n".to_vec()))
+}
+
 pub fn html_response<T: Template>(tpl: &T, status: u16) -> Result<Response> {
     let body = tpl
         .render()
