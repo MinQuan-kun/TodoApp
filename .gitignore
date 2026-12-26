@@ -13,3 +13,8 @@ public/js/htmx.min.js
 *.log
 
 public/productivity/
+*.apk
+*.idsig
+*.keystore
+*.jks
+*.p12

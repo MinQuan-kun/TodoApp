@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/surface">
+    <WebView android:id="@+id/web" android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+    <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="4dp" />
+    <ScrollView android:id="@+id/error" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:visibility="gone" android:fillViewport="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:gravity="center" android:padding="32dp">
+            <ImageView android:layout_width="112dp" android:layout_height="112dp"
+                android:src="@drawable/miku" android:contentDescription="Miku" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="20dp" android:textSize="22sp" android:textStyle="bold"
+                android:gravity="center" android:textColor="@color/ink" android:text="Chưa thể mở Miku Todo" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:textSize="16sp" android:gravity="center"
+                android:textColor="@color/ink" android:text="Kiểm tra kết nối mạng rồi thử lại nhé." />
+            <Button android:id="@+id/retry" android:layout_width="164dp" android:layout_height="56dp"
+                android:layout_marginTop="20dp" android:backgroundTint="#007970" android:textColor="#FFFFFF"
+                android:textAllCaps="false" android:text="Thử lại" />
+        </LinearLayout>
+    </ScrollView>
+</FrameLayout>

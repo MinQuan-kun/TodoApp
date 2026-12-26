@@ -1,0 +1,72 @@
+name: Android APK
+on:
+  push:
+    tags: ['android-v*']
+    branches: [main]
+    paths: ['mobile/android/**', 'desktop/src-tauri/icons/icon.png', '.github/workflows/android-release.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile Android sources
+        shell: pwsh
+        run: ./mobile/android/build.ps1
+      - name: Verify release package and signing certificate
+        if: github.ref_type == 'tag'
+        run: |
+          set -eu
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          version=${GITHUB_REF_NAME#android-v}
+          [[ "$version" =~ ^[0-9]+.[0-9]+.[0-9]+$ ]]
+          apk="mobile/android/TodoApp_${version}_android.apk"
+          "$tools/apksigner" verify --print-certs "$apk" > cert.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 956a3a2ad30b8ffe71eb0d0f43488f7ddf68100cbfa4ef6eb0ec0567f9f9688c' cert.txt
+          "$tools/zipalign" -c -p 4 "$apk"
+          "$tools/aapt" dump badging "$apk" > package.txt
+          grep -F "package: name='com.minquankun.todoapp'" package.txt | grep -F "versionName='$version'"
+          grep -F "$(sha256sum "$apk" | cut -d' ' -f1)" ".github/releases/$GITHUB_REF_NAME.md"
+          echo "APK=$apk" >> "$GITHUB_ENV"
+      - name: Enable emulator acceleration
+        if: github.ref_type == 'tag'
+        run: sudo chmod 666 /dev/kvm
+      - name: Install and launch on Android 15
+        if: github.ref_type == 'tag'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          script: bash mobile/android/smoke.sh
+      - name: Save emulator screenshots
+        if: always() && github.ref_type == 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-smoke
+          path: android-*.png
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish Android separately from the Windows updater
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#android-v}
+          gh release create "$GITHUB_REF_NAME" "mobile/android/TodoApp_${version}_android.apk" \
+            --verify-tag --latest=false --title "Miku Todo $version cho Android" \
+            --notes-file ".github/releases/$GITHUB_REF_NAME.md"

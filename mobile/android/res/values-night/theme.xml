@@ -1,0 +1,5 @@
+<resources>
+    <color name="surface">#101D31</color>
+    <color name="ink">#EDFFFC</color>
+    <bool name="lightBars">false</bool>
+</resources>
