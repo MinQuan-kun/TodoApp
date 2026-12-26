@@ -1,4 +1,4 @@
-# TodoApp 3.0 — Miku Productivity
+# MikuTodo
 
 ![Rust](https://img.shields.io/badge/Rust-Cloudflare_Workers-orange?logo=rust&logoColor=white)
 ![Tauri](https://img.shields.io/badge/Tauri_v2-Windows_Desktop-24c8db?logo=tauri&logoColor=white)
@@ -19,7 +19,7 @@
 
 ## 🚀 Tính năng nổi bật
 
-### Miku Productivity 3.0
+### MikuTodo
 
 - Nhấn **N** để thêm việc, **Enter** để lưu, **Ctrl+K** để tìm và **Esc** để đóng bảng. Trên điện thoại, dùng nút **+** ở thanh dưới cùng.
 - **Hôm nay** đếm việc chưa xong có hạn trong ngày địa phương. Thanh tiến độ tính cả việc đã xong có hạn hôm nay. Bộ lọc ngày tạo độc lập với hạn. **Quá hạn** tính từ thời điểm quá giờ hẹn.
