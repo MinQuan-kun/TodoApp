@@ -1,0 +1,16 @@
+<div class="mobile-download flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border/60 pt-4">
+  <a href="https://github.com/MinQuan-kun/MikuTodo/releases/download/android-v3.1.2/TodoApp_3.1.2_android.apk"
+     class="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-3 text-sm font-semibold text-foreground hover:text-primary">
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4" />
+    </svg>
+    Tải APK cho Android
+  </a>
+  <p class="text-xs text-muted-foreground">Android 8.0 trở lên · Cần kết nối mạng</p>
+  <p class="w-full text-xs text-muted-foreground">Trên iPhone, mở trang này trong Safari, chọn <strong>Chia sẻ</strong> rồi <strong>Thêm vào Màn hình chính</strong>.</p>
+</div>
+<script>
+  if (navigator.userAgent.includes('MikuTodoAndroid') || navigator.standalone || matchMedia('(display-mode: standalone)').matches) {
+    document.currentScript.previousElementSibling.remove();
+  }
+</script>

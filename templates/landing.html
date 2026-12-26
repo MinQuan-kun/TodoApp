@@ -11,11 +11,11 @@
         <img src="/img/miku-icon.png" alt="TodoApp Logo" class="size-10 rounded-full shadow-custom-sm" />
         <div>
           <span class="text-xl font-extrabold text-primary block leading-tight">Miku Todo</span>
-          <span class="text-xs text-muted-foreground">TodoApp 3.0 · Web & Windows</span>
+          <span class="hidden sm:block text-xs text-muted-foreground">Web · Windows · Android</span>
         </div>
       </a>
       <a
-        href="https://github.com/MinQuan-kun/TodoApp"
+        href="https://github.com/MinQuan-kun/MikuTodo"
         target="_blank"
         rel="noopener noreferrer"
         class="px-3 py-1.5 rounded-lg border border-border bg-white text-sm font-medium text-muted-foreground hover:text-primary hover:bg-slate-50 transition-colors"
@@ -53,6 +53,8 @@
           Đăng nhập
         </a>
       </div>
+
+      {% include "partials/mobile_download.html" %}
 
       <!-- Features -->
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">

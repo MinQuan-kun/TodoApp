@@ -10,10 +10,12 @@
 ![Gemini AI](https://img.shields.io/badge/Google_Gemini-Function_Calling-8e75b2?logo=google&logoColor=white)
 ![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-CI%2FCD-2088ff?logo=github-actions&logoColor=white)
 
-Ứng dụng quản lý công việc cá nhân tiếng Việt cho Web và Windows. Rust, Askama và HTMX phục vụ giao diện cơ bản trên Cloudflare Workers. Không gian làm việc tương tác dùng chung React 19, TypeScript, Lucide và Be Vietnam Pro với Tauri v2. Windows hỗ trợ chỉnh sửa ngoại tuyến qua SQLite và đồng bộ hai chiều với D1.
+Ứng dụng quản lý công việc cá nhân tiếng Việt cho Web, Windows và Android. Rust, Askama và HTMX phục vụ giao diện cơ bản trên Cloudflare Workers. Không gian làm việc tương tác dùng chung React 19, TypeScript, Lucide và Be Vietnam Pro với Tauri v2. Windows hỗ trợ chỉnh sửa ngoại tuyến qua SQLite và đồng bộ hai chiều với D1.
 
 - 🌐 **Bản Web Live:** https://todoapp-rust.minquan-kun.workers.dev
-- [Tải bộ cài TodoApp cho Windows x64](https://github.com/MinQuan-kun/TodoApp/releases/latest)
+- [Tải APK Miku Todo 3.1.2 cho Android](https://github.com/MinQuan-kun/MikuTodo/releases/download/android-v3.1.2/TodoApp_3.1.2_android.apk) · Android 8.0 trở lên, cần Internet và WebView được cập nhật. [Hướng dẫn build](mobile/android/README.md)
+- **iPhone** · Mở [Miku Todo](https://todoapp-rust.minquan-kun.workers.dev/) trong Safari, chọn **Chia sẻ → Thêm vào Màn hình chính** để dùng bản Web.
+- [Tải bộ cài TodoApp cho Windows x64](https://github.com/MinQuan-kun/MikuTodo/releases/latest)
 
 ---
 

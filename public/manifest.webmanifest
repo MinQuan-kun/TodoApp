@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "Miku Todo",
+  "short_name": "Miku Todo",
+  "lang": "vi",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#007d77",
+  "background_color": "#f1faf9",
+  "icons": [
+    { "src": "/img/miku-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/img/miku-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
